@@ -8,9 +8,11 @@ interface MultiSelectProps {
   selectedValues: string[];
   onChange: (values: string[]) => void;
   className?: string;
+  icon?: React.ReactNode;
+  buttonClassName?: string;
 }
 
-export function MultiSelect({ label, options, selectedValues, onChange, className }: MultiSelectProps) {
+export function MultiSelect({ label, options, selectedValues, onChange, className, icon, buttonClassName }: MultiSelectProps) {
   const [isOpen, setIsOpen] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
 
@@ -44,10 +46,14 @@ export function MultiSelect({ label, options, selectedValues, onChange, classNam
         onClick={() => setIsOpen(!isOpen)}
         className={cn(
           "flex items-center justify-between w-full px-3 h-9 text-sm bg-background border rounded-md focus:outline-none focus:ring-1 focus:ring-primary transition-colors",
-          isOpen ? "border-primary ring-1 ring-primary" : "border-border"
+          isOpen ? "border-primary ring-1 ring-primary" : "border-border",
+          buttonClassName
         )}
       >
-        <span className="truncate mr-2 text-foreground text-left flex-1">{displayText}</span>
+        <div className="flex items-center gap-2 min-w-0 flex-1 mr-2">
+          {icon}
+          <span className="truncate text-foreground text-left flex-1">{displayText}</span>
+        </div>
         <div className="flex items-center gap-1 flex-shrink-0">
           {selectedValues.length > 0 && (
             <div 
@@ -62,7 +68,7 @@ export function MultiSelect({ label, options, selectedValues, onChange, classNam
               <X className="w-3.5 h-3.5" />
             </div>
           )}
-          <ChevronDown className="w-4 h-4 text-muted-foreground" />
+          <ChevronDown className={cn("w-4 h-4 text-muted-foreground transition-transform duration-200", isOpen && "rotate-180")} />
         </div>
       </button>
 
@@ -76,7 +82,7 @@ export function MultiSelect({ label, options, selectedValues, onChange, classNam
                 onClick={() => toggleOption(option.value)}
                 className={cn(
                   "flex items-center px-3 py-2 rounded-md cursor-pointer text-sm transition-colors",
-                  isSelected ? "bg-primary/10 text-primary" : "hover:bg-muted text-foreground"
+                  isSelected ? "bg-primary-soft text-primary font-medium" : "hover:bg-muted text-foreground"
                 )}
               >
                 <div className={cn(

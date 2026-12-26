@@ -10,41 +10,63 @@ import {
   Receipt,
   Settings,
   ChevronLeft,
-  ChevronRight,
   Layers,
   Building,
   Users as UsersIcon,
   BarChart3,
-  LogOut
+  LogOut,
+  type LucideIcon,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useUIStore } from "@/lib/store/useUIStore";
 import { useSession } from "@/lib/hooks/useSession";
 import type { PermissionResource } from "@/lib/auth/permissionCatalog";
-import { apiFetch } from "@/lib/api/client";
-import { mutate as globalMutate } from "swr";
+import { logout } from "@/lib/auth/logout";
 
-const gestionItems = [
-  { name: "Étudiants", href: "/students", icon: GraduationCap, resource: "students" as const },
-  { name: "Formations", href: "/formations", icon: Layers, resource: "formations" as const },
-  { name: "Classes", href: "/classes", icon: Users, resource: "classes" as const },
+interface NavItem {
+  name: string;
+  href: string;
+  icon: LucideIcon;
+  resource: PermissionResource | null;
+}
+
+const gestionItems: NavItem[] = [
+  { name: "Étudiants", href: "/students", icon: GraduationCap, resource: "students" },
+  { name: "Formations", href: "/formations", icon: Layers, resource: "formations" },
+  { name: "Classes", href: "/classes", icon: Users, resource: "classes" },
 ];
 
-const financesItems = [
-  { name: "Paiements", href: "/payments", icon: CreditCard, resource: "payments" as const },
-  { name: "Dépenses", href: "/expenses", icon: Receipt, resource: "expenses" as const },
-  { name: "Rapports", href: "/reports", icon: BarChart3, resource: "reports" as const },
+const financesItems: NavItem[] = [
+  { name: "Paiements", href: "/payments", icon: CreditCard, resource: "payments" },
+  { name: "Dépenses", href: "/expenses", icon: Receipt, resource: "expenses" },
+  { name: "Rapports", href: "/reports", icon: BarChart3, resource: "reports" },
 ];
 
-const adminItems = [
-  { name: "Centres", href: "/centers", icon: Building, resource: "centers" as const },
-  { name: "Utilisateurs", href: "/users", icon: UsersIcon, resource: "users" as const },
+const adminItems: NavItem[] = [
+  { name: "Centres", href: "/centers", icon: Building, resource: "centers" },
+  { name: "Utilisateurs", href: "/users", icon: UsersIcon, resource: "users" },
   { name: "Paramètres", href: "/settings", icon: Settings, resource: null },
 ];
 
+/*
+ * Repli de la barre latérale : la géométrie ne change pas entre les deux états (mêmes marges,
+ * icônes à la même position). Seule la largeur s'anime ; les textes s'estompent. Repliée,
+ * la barre fait 76 px : 16 px de marge + 12 px de retrait + icône de 20 px = icône centrée.
+ */
+const EASE = "ease-[cubic-bezier(0.4,0,0.2,1)] motion-reduce:transition-none";
+
+/** Texte qui s'efface vite au repli et réapparaît après l'ouverture de la barre. */
+function fadeText(collapsed: boolean) {
+  return cn(
+    "transition-opacity",
+    EASE,
+    collapsed ? "opacity-0 duration-150" : "opacity-100 duration-300 delay-100"
+  );
+}
+
 export function Sidebar() {
   const pathname = usePathname();
-  const { isMobileMenuOpen, closeMobileMenu, isSidebarCollapsed, toggleSidebar } = useUIStore();
+  const { isMobileMenuOpen, closeMobileMenu, isSidebarCollapsed: collapsed, toggleSidebar } = useUIStore();
   const { organization, permissions } = useSession();
 
   // Menu construit à partir des permissions effectives du rôle (voir /api/auth/me).
@@ -52,18 +74,16 @@ export function Sidebar() {
     if (!resource) return true;
     return permissions?.[resource]?.read ?? false;
   };
-  const visibleGestion = gestionItems.filter((item) => canRead(item.resource));
-  const visibleFinances = financesItems.filter((item) => canRead(item.resource));
-  const visibleAdmin = adminItems.filter((item) => canRead(item.resource));
 
-  const handleLogout = async () => {
-    try {
-      await apiFetch("/api/auth/logout", { method: "POST" });
-    } finally {
-      await globalMutate(() => true, undefined, { revalidate: false });
-      window.location.href = "/login";
-    }
-  };
+  const sections = [
+    { title: "Pilotage", items: [{ name: "Tableau de bord", href: "/", icon: LayoutDashboard, resource: null }] },
+    { title: "Gestion", items: gestionItems.filter((item) => canRead(item.resource)) },
+    // Finances : section masquée si le rôle n'a accès à aucun de ses modules
+    { title: "Finances", items: financesItems.filter((item) => canRead(item.resource)) },
+    { title: "Administration", items: adminItems.filter((item) => canRead(item.resource)) },
+  ].filter((section) => section.items.length > 0);
+
+  const isActive = (href: string) => (href === "/" ? pathname === "/" : pathname.startsWith(href));
 
   // Compute initials for logo fallback
   const getInitials = (name?: string) => {
@@ -88,22 +108,26 @@ export function Sidebar() {
       )}
 
       <aside className={cn(
-        "fixed md:sticky top-0 left-0 z-50 h-screen bg-card border-r border-border flex-shrink-0 transition-all duration-300 ease-in-out whitespace-nowrap",
+        "fixed md:sticky top-0 left-0 z-50 h-screen bg-card border-r border-border flex-shrink-0 whitespace-nowrap",
+        "transition-[width,transform] duration-300",
+        EASE,
         isMobileMenuOpen ? "translate-x-0" : "-translate-x-full md:translate-x-0",
-        isSidebarCollapsed ? "w-[80px]" : "w-[220px]"
+        collapsed ? "w-[76px]" : "w-[220px]"
       )}>
         {/* Floating Toggle Button */}
         <button
           onClick={toggleSidebar}
-          className="hidden md:flex absolute -right-3 top-6 w-6 h-6 bg-card border border-border rounded-full items-center justify-center text-muted-foreground hover:text-foreground z-10 shadow-sm cursor-pointer"
+          aria-label={collapsed ? "Déplier le menu" : "Replier le menu"}
+          aria-expanded={!collapsed}
+          className="hidden md:flex absolute -right-3 top-6 w-6 h-6 bg-card border border-border rounded-full items-center justify-center text-muted-foreground hover:text-foreground z-10 shadow-sm cursor-pointer transition-colors"
         >
-          {isSidebarCollapsed ? <ChevronRight className="w-3 h-3" /> : <ChevronLeft className="w-3 h-3" />}
+          <ChevronLeft className={cn("w-3 h-3 transition-transform duration-300", EASE, collapsed && "rotate-180")} />
         </button>
 
         <div className="w-full h-full flex flex-col overflow-x-hidden">
           {/* Brand Header */}
-          <div className={cn("h-16 flex items-center border-b border-border", isSidebarCollapsed ? "justify-center px-0" : "px-6")}>
-            <div className={cn("flex items-center overflow-hidden", isSidebarCollapsed ? "justify-center" : "gap-3 w-full")}>
+          <div className="h-16 flex items-center border-b border-border px-[22px]">
+            <div className="flex items-center gap-3 w-full overflow-hidden">
               {organization?.logoUrl ? (
                 <div className="relative w-8 h-8 rounded overflow-hidden flex-shrink-0 bg-white">
                   <Image key={organization.logoUrl} src={organization.logoUrl} alt="Logo" fill unoptimized className="object-contain" onError={(e) => { e.currentTarget.style.display = 'none'; }} />
@@ -113,159 +137,67 @@ export function Sidebar() {
                   {getInitials(organization?.name)}
                 </div>
               )}
-              {!isSidebarCollapsed && (
-                <div className="flex-1 overflow-hidden">
-                  <h2 className="font-bold text-sm text-card-foreground truncate" title={organization?.name || "Warriors Management"}>
-                    {organization?.name || "Warriors Management"}
-                  </h2>
-                  <p className="text-[11px] text-muted-foreground truncate">Application de Gestion</p>
-                </div>
-              )}
+              <div className={cn("flex-1 overflow-hidden", fadeText(collapsed))} aria-hidden={collapsed}>
+                <h2 className="font-bold text-sm text-card-foreground truncate">
+                  {organization?.name || "Warriors Management"}
+                </h2>
+                <p className="text-[11px] text-muted-foreground truncate">Application de Gestion</p>
+              </div>
             </div>
           </div>
 
-          <div className="p-4 flex-1 overflow-y-auto scrollbar-thin">
-            {/* Pilotage */}
-            <div className="mb-6">
-              {!isSidebarCollapsed && (
-                <p className="px-3 text-[11px] font-semibold text-muted-foreground uppercase tracking-wider mb-2">
-                  PILOTAGE
-                </p>
-              )}
-              <div className={cn("space-y-1", isSidebarCollapsed && "flex flex-col items-center")}>
-                <Link
-                  href="/"
-                  onClick={closeMobileMenu}
+          <nav className="p-4 flex-1 overflow-y-auto overflow-x-hidden scrollbar-thin">
+            {sections.map((section) => (
+              <div key={section.title} className="mb-6">
+                {/* Titre de section : s'estompe et se replie en hauteur, sans saut. */}
+                <p
+                  aria-hidden={collapsed}
                   className={cn(
-                    "flex items-center rounded-lg text-sm transition-colors",
-                    isSidebarCollapsed ? "justify-center p-2 w-10 h-10" : "gap-3 px-3 py-2",
-                    pathname === "/"
-                      ? "bg-primary-soft text-primary font-semibold"
-                      : "text-muted-foreground font-medium hover:bg-secondary hover:text-foreground"
+                    "px-3 text-[11px] font-semibold text-muted-foreground uppercase tracking-wider overflow-hidden",
+                    "transition-[opacity,height,margin] duration-300",
+                    EASE,
+                    collapsed ? "h-0 mb-0 opacity-0" : "h-4 mb-2 opacity-100"
                   )}
-                  title={isSidebarCollapsed ? "Tableau de bord" : undefined}
                 >
-                  <LayoutDashboard className="w-5 h-5 flex-shrink-0" />
-                  {!isSidebarCollapsed && <span>Tableau de bord</span>}
-                </Link>
-              </div>
-            </div>
-
-            {/* Gestion */}
-            {visibleGestion.length > 0 && (
-            <div className="mb-6">
-              {!isSidebarCollapsed && (
-                <p className="px-3 text-[11px] font-semibold text-muted-foreground uppercase tracking-wider mb-2">
-                  GESTION
+                  {section.title}
                 </p>
-              )}
-              <div className={cn("space-y-1", isSidebarCollapsed && "flex flex-col items-center")}>
-                {visibleGestion.map((item) => {
-                  const isActive = pathname.startsWith(item.href);
-                  return (
-                    <Link
-                      key={item.name}
-                      href={item.href}
-                      onClick={closeMobileMenu}
-                      className={cn(
-                        "flex items-center rounded-lg text-sm transition-colors",
-                        isSidebarCollapsed ? "justify-center p-2 w-10 h-10" : "gap-3 px-3 py-2",
-                        isActive
-                          ? "bg-primary-soft text-primary font-semibold"
-                          : "text-muted-foreground font-medium hover:bg-secondary hover:text-foreground"
-                      )}
-                      title={isSidebarCollapsed ? item.name : undefined}
-                    >
-                      <item.icon className="w-5 h-5 flex-shrink-0" />
-                      {!isSidebarCollapsed && <span>{item.name}</span>}
-                    </Link>
-                  )
-                })}
+                <div className="space-y-1">
+                  {section.items.map((item) => {
+                    const active = isActive(item.href);
+                    return (
+                      <Link
+                        key={item.href}
+                        href={item.href}
+                        onClick={closeMobileMenu}
+                        aria-label={collapsed ? item.name : undefined}
+                        title={collapsed ? item.name : undefined}
+                        className={cn(
+                          "flex items-center gap-3 h-10 px-3 rounded-lg text-sm transition-colors duration-200",
+                          active
+                            ? "bg-primary-soft text-primary font-semibold"
+                            : "text-muted-foreground font-medium hover:bg-secondary hover:text-foreground"
+                        )}
+                      >
+                        <item.icon className="w-5 h-5 flex-shrink-0" />
+                        <span className={fadeText(collapsed)}>{item.name}</span>
+                      </Link>
+                    );
+                  })}
+                </div>
               </div>
-            </div>
-
-            )}
-
-            {/* Finances : section masquée si le rôle n'a accès à aucun de ses modules */}
-            {visibleFinances.length > 0 && (
-            <div className="mb-6">
-              {!isSidebarCollapsed && (
-                <p className="px-3 text-[11px] font-semibold text-muted-foreground uppercase tracking-wider mb-2">
-                  FINANCES
-                </p>
-              )}
-              <div className={cn("space-y-1", isSidebarCollapsed && "flex flex-col items-center")}>
-                {visibleFinances.map((item) => {
-                  const isActive = pathname.startsWith(item.href);
-                  return (
-                    <Link
-                      key={item.name}
-                      href={item.href}
-                      onClick={closeMobileMenu}
-                      className={cn(
-                        "flex items-center rounded-lg text-sm transition-colors",
-                        isSidebarCollapsed ? "justify-center p-2 w-10 h-10" : "gap-3 px-3 py-2",
-                        isActive
-                          ? "bg-primary-soft text-primary font-semibold"
-                          : "text-muted-foreground font-medium hover:bg-secondary hover:text-foreground"
-                      )}
-                      title={isSidebarCollapsed ? item.name : undefined}
-                    >
-                      <item.icon className="w-5 h-5 flex-shrink-0" />
-                      {!isSidebarCollapsed && <span>{item.name}</span>}
-                    </Link>
-                  )
-                })}
-              </div>
-            </div>
-
-            )}
-
-            {/* Administration */}
-            <div className="mb-6">
-              {!isSidebarCollapsed && (
-                <p className="px-3 text-[11px] font-semibold text-muted-foreground uppercase tracking-wider mb-2">
-                  ADMINISTRATION
-                </p>
-              )}
-              <div className={cn("space-y-1", isSidebarCollapsed && "flex flex-col items-center")}>
-                {visibleAdmin.map((item) => {
-                  const isActive = pathname.startsWith(item.href);
-                  return (
-                    <Link
-                      key={item.name}
-                      href={item.href}
-                      onClick={closeMobileMenu}
-                      className={cn(
-                        "flex items-center rounded-lg text-sm transition-colors",
-                        isSidebarCollapsed ? "justify-center p-2 w-10 h-10" : "gap-3 px-3 py-2",
-                        isActive
-                          ? "bg-primary-soft text-primary font-semibold"
-                          : "text-muted-foreground font-medium hover:bg-secondary hover:text-foreground"
-                      )}
-                      title={isSidebarCollapsed ? item.name : undefined}
-                    >
-                      <item.icon className="w-5 h-5 flex-shrink-0" />
-                      {!isSidebarCollapsed && <span>{item.name}</span>}
-                    </Link>
-                  );
-                })}
-              </div>
-            </div>
-          </div>
+            ))}
+          </nav>
 
           {/* Déconnexion */}
-          <div className={cn("p-4 border-t border-border mt-auto", isSidebarCollapsed && "flex justify-center px-2")}>
+          <div className="p-4 border-t border-border mt-auto">
             <button
-              onClick={handleLogout}
-              title="Déconnexion"
-              className={cn(
-                "flex items-center gap-2 text-sm font-medium text-muted-foreground hover:text-foreground hover:bg-secondary rounded-lg transition-colors",
-                isSidebarCollapsed ? "w-10 h-10 justify-center" : "w-full px-3 py-2"
-              )}
+              onClick={logout}
+              aria-label="Déconnexion"
+              title={collapsed ? "Déconnexion" : undefined}
+              className="w-full flex items-center gap-3 h-10 px-3 rounded-lg text-sm font-medium text-red-600 hover:bg-red-50 hover:text-red-700 transition-colors duration-200"
             >
-              <LogOut className="w-4 h-4 flex-shrink-0" />
-              {!isSidebarCollapsed && <span>Déconnexion</span>}
+              <LogOut className="w-5 h-5 flex-shrink-0" />
+              <span className={fadeText(collapsed)}>Déconnexion</span>
             </button>
           </div>
         </div>

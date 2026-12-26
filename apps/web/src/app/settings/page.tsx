@@ -1,7 +1,8 @@
 "use client";
 
-import React, { useState, useEffect, useRef } from "react";
+import React, { useState, useEffect, useRef, Suspense } from "react";
 import Image from "next/image";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { Upload, Building2, Save, User as UserIcon, CreditCard, FileSpreadsheet } from "lucide-react";
 import { useSession, useCan, updateOwnProfile, changeOwnPassword } from "@/lib/hooks/useSession";
 import { useOrganization, updateOrganization } from "@/lib/hooks/useOrganization";
@@ -17,12 +18,44 @@ import { AppearanceSettings } from "@/components/settings/AppearanceSettings";
 
 type Tab = "profile" | "organization" | "appearance" | "roles" | "subscription" | "configuration";
 
+const ORG_READ_TABS: Tab[] = ["organization", "roles", "subscription"];
+const ORG_WRITE_TABS: Tab[] = ["appearance", "configuration"];
+
+/** Onglet demandé par l'URL (?tab=), uniquement s'il est autorisé ; sinon « Mon Profil ». */
+function resolveTab(value: string | null, canReadOrg: boolean, canConfigure: boolean): Tab {
+  if (canReadOrg && ORG_READ_TABS.includes(value as Tab)) return value as Tab;
+  if (canConfigure && ORG_WRITE_TABS.includes(value as Tab)) return value as Tab;
+  return "profile";
+}
+
 export default function SettingsPage() {
+  // useSearchParams impose une frontière Suspense pour le rendu statique de la page.
+  return (
+    <Suspense fallback={null}>
+      <SettingsContent />
+    </Suspense>
+  );
+}
+
+function SettingsContent() {
   const [activeTab, setActiveTab] = useState<Tab>("profile");
+  const router = useRouter();
+  const pathname = usePathname();
+  const tabParam = useSearchParams().get("tab");
   const { user } = useSession();
   const { organization } = useOrganization();
   const canReadOrg = useCan("organization", "read");
   const canConfigure = useCan("organization", "write");
+
+  // L'URL est la source de vérité : lien du menu de l'avatar, rechargement, retour arrière.
+  useEffect(() => {
+    setActiveTab(resolveTab(tabParam, canReadOrg, canConfigure));
+  }, [tabParam, canReadOrg, canConfigure]);
+
+  const selectTab = (tab: Tab) => {
+    setActiveTab(tab);
+    router.replace(`${pathname}?tab=${tab}`, { scroll: false });
+  };
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [isSubmittingProfile, setIsSubmittingProfile] = useState(false);
   const [isSubmittingOrg, setIsSubmittingOrg] = useState(false);
@@ -179,7 +212,7 @@ export default function SettingsPage() {
             </div>
             <div className="space-y-1">
               <button
-                onClick={() => setActiveTab("profile")}
+                onClick={() => selectTab("profile")}
                 className={cn(
                   "w-full flex items-center gap-3 px-3 py-2 rounded-md text-sm transition-colors",
                   activeTab === "profile"
@@ -193,7 +226,7 @@ export default function SettingsPage() {
               {canReadOrg && (
                 <>
                   <button
-                    onClick={() => setActiveTab("organization")}
+                    onClick={() => selectTab("organization")}
                     className={cn(
                       "w-full flex items-center gap-3 px-3 py-2 rounded-md text-sm transition-colors",
                       activeTab === "organization"
@@ -206,7 +239,7 @@ export default function SettingsPage() {
                   </button>
                   {canConfigure && (
                     <button
-                      onClick={() => setActiveTab("appearance")}
+                      onClick={() => selectTab("appearance")}
                       className={cn(
                         "w-full flex items-center gap-3 px-3 py-2 rounded-md text-sm transition-colors",
                         activeTab === "appearance"
@@ -219,7 +252,7 @@ export default function SettingsPage() {
                     </button>
                   )}
                   <button
-                    onClick={() => setActiveTab("roles")}
+                    onClick={() => selectTab("roles")}
                     className={cn(
                       "w-full flex items-center gap-3 px-3 py-2 rounded-md text-sm transition-colors",
                       activeTab === "roles"
@@ -231,7 +264,7 @@ export default function SettingsPage() {
                     Rôles & Permissions
                   </button>
                   <button
-                    onClick={() => setActiveTab("subscription")}
+                    onClick={() => selectTab("subscription")}
                     className={cn(
                       "w-full flex items-center gap-3 px-3 py-2 rounded-md text-sm transition-colors",
                       activeTab === "subscription"
@@ -244,7 +277,7 @@ export default function SettingsPage() {
                   </button>
                   {canConfigure && (
                     <button
-                      onClick={() => setActiveTab("configuration")}
+                      onClick={() => selectTab("configuration")}
                       className={cn(
                         "w-full flex items-center gap-3 px-3 py-2 rounded-md text-sm transition-colors",
                         activeTab === "configuration"

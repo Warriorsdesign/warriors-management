@@ -1,5 +1,10 @@
 import { create } from 'zustand';
 
+export interface TopbarAction {
+  label: string;
+  onClick: () => void;
+}
+
 interface UIState {
   isMobileMenuOpen: boolean;
   toggleMobileMenu: () => void;
@@ -15,6 +20,8 @@ interface UIState {
   hideErrorModal: () => void;
   selectedCenterIds: string[];
   setSelectedCenterIds: (ids: string[]) => void;
+  topbarAction: TopbarAction | null;
+  setTopbarAction: (action: TopbarAction | null) => void;
 }
 
 export const useUIStore = create<UIState>((set) => ({
@@ -39,4 +46,6 @@ export const useUIStore = create<UIState>((set) => ({
   hideErrorModal: () => set({ errorModal: null }),
   selectedCenterIds: [],
   setSelectedCenterIds: (ids) => set({ selectedCenterIds: ids }),
+  topbarAction: null,
+  setTopbarAction: (action) => set({ topbarAction: action }),
 }));

@@ -20,6 +20,6 @@ export function useDashboardStats(params: UseDashboardStatsParams = {}) {
     // Fuseau du navigateur : le serveur découpe les journées à l'heure locale de l'utilisateur.
     tz: -new Date().getTimezoneOffset(),
   })}`;
-  const { data, error, isLoading } = useSWR<DashboardStatsDTO>(key);
+  const { data, error, isLoading } = useSWR<DashboardStatsDTO>(key, { keepPreviousData: true });
   return { stats: data, error, isLoading };
 }

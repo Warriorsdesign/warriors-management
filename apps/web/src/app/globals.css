@@ -60,6 +60,111 @@
   }
 }
 
+/* Menu du compte : se déploie depuis l'avatar et s'y replie */
+.user-menu-panel {
+  transform-origin: calc(100% - 16px) -10px;
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition:
+    opacity 150ms ease-in,
+    visibility 0s linear 180ms;
+}
+
+.user-menu-panel[data-open="true"] {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+  transition:
+    opacity 180ms ease-out,
+    visibility 0s linear 0s;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .user-menu-panel {
+    transform: translateY(-8px) scale(0.78);
+    transition:
+      opacity 150ms ease-in,
+      transform 180ms cubic-bezier(0.4, 0, 1, 1),
+      visibility 0s linear 180ms;
+  }
+
+  .user-menu-panel[data-open="true"] {
+    transform: translateY(0) scale(1);
+    /* Fallback standard avant la courbe ressort linear() */
+    transition:
+      opacity 180ms ease-out,
+      transform 280ms cubic-bezier(0.16, 1, 0.3, 1),
+      visibility 0s linear 0s;
+    transition:
+      opacity 180ms ease-out,
+      transform 320ms linear(0, 0.42 15%, 0.85 33%, 1.025 58%, 1.006 78%, 1),
+      visibility 0s linear 0s;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .user-menu-panel {
+    transition: opacity 100ms ease-out, visibility 0s linear 100ms;
+  }
+
+  .user-menu-panel[data-open="true"] {
+    transition: opacity 100ms ease-out, visibility 0s linear 0s;
+  }
+}
+
+/* Popover de période personnalisée (tableau de bord) */
+.filter-popover {
+  transform-origin: top right;
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition:
+    opacity 140ms ease-in,
+    visibility 0s linear 170ms;
+}
+
+.filter-popover[data-open="true"] {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+  transition:
+    opacity 170ms ease-out,
+    visibility 0s linear 0s;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .filter-popover {
+    transform: translateY(-6px) scale(0.95);
+    transition:
+      opacity 140ms ease-in,
+      transform 170ms cubic-bezier(0.4, 0, 1, 1),
+      visibility 0s linear 170ms;
+  }
+
+  .filter-popover[data-open="true"] {
+    transform: translateY(0) scale(1);
+    transition:
+      opacity 170ms ease-out,
+      transform 240ms cubic-bezier(0.16, 1, 0.3, 1),
+      visibility 0s linear 0s;
+    transition:
+      opacity 170ms ease-out,
+      transform 280ms linear(0, 0.45 16%, 0.88 35%, 1.02 60%, 1),
+      visibility 0s linear 0s;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .filter-popover {
+    transition: opacity 100ms ease-out, visibility 0s linear 100ms;
+  }
+
+  .filter-popover[data-open="true"] {
+    transition: opacity 100ms ease-out, visibility 0s linear 0s;
+  }
+}
+
 @media print {
   @page {
     size: A5 portrait;

@@ -1,10 +1,9 @@
 "use client";
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Modal } from "@/components/ui/modal";
-import { MultiSelect } from "@/components/ui/multi-select";
+import { DashboardFilterBar, type PeriodType } from "@/components/dashboard/DashboardFilterBar";
 import { Select } from "@/components/ui/select";
-import { DatePicker } from "@/components/ui/date-picker";
 import { useDashboardStats } from "@/lib/hooks/useDashboardStats";
 import { useSession } from "@/lib/hooks/useSession";
 import { useCenters } from "@/lib/hooks/useCenters";
@@ -14,7 +13,7 @@ import { useUIStore } from "@/lib/store/useUIStore";
 import { formatCurrency } from "@/lib/utils";
 import {
   TrendingDown, TrendingUp, ReceiptText, GraduationCap, Banknote, Users, Scale,
-  Download, Printer, ArrowUpRight, ArrowDownRight, ChevronDown, ChevronUp,
+  Printer, ArrowUpRight, ArrowDownRight, ChevronDown, ChevronUp,
 } from "lucide-react";
 import {
   ComposedChart, Bar, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Legend,
@@ -22,22 +21,11 @@ import {
 import { KpiCardSkeleton, ChartSkeleton, Skeleton } from "@/components/ui/skeleton";
 import type { DashboardStatsDTO } from "@/lib/api/types";
 
-type PeriodType = "today" | "this_month" | "last_month" | "quarter" | "year" | "custom";
-
 /** Jour local "AAAA-MM-JJ" d'une date choisie dans le sélecteur (sans conversion UTC). */
 function toLocalDay(d: Date | undefined): string | undefined {
   if (!d) return undefined;
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 }
-
-const PERIOD_TABS: { value: PeriodType; label: string }[] = [
-  { value: "today", label: "Aujourd'hui" },
-  { value: "this_month", label: "Ce mois" },
-  { value: "last_month", label: "Mois précédent" },
-  { value: "quarter", label: "Trimestre" },
-  { value: "year", label: "Année" },
-  { value: "custom", label: "Personnalisé" },
-];
 
 const AGE_BUCKET_STYLE: Record<string, { bar: string; dot: string; label: string }> = {
   "0-30": { bar: "bg-amber-400", dot: "bg-amber-400", label: "0-30j" },
@@ -71,9 +59,53 @@ ${bodyHtml}
   setTimeout(() => win.print(), 300);
 }
 
+function handleExportPdf(data: DashboardStatsDTO) {
+  // Rôle sans indicateurs financiers : bilan des effectifs uniquement (aucun montant).
+  if (!data.financeVisible) {
+    const rows = data.formationBreakdown
+      .map((f) => `<tr><td>${f.name}</td><td class="amount">${f.entries}</td><td class="amount">${f.exits}</td><td class="amount">${f.effectif}</td></tr>`)
+      .join("");
+    openPrintWindow(
+      `Bilan des effectifs - ${data.period.label}`,
+      `<h2>Effectifs</h2>
+       <table><tbody>
+         <tr><td>Étudiants actifs</td><td class="amount">${data.activeStudents} sur ${data.totalStudents}</td></tr>
+         <tr><td>Entrées</td><td class="amount">${data.studentFlow.entries}</td></tr>
+         <tr><td>Sorties</td><td class="amount">${data.studentFlow.exits}</td></tr>
+       </tbody></table>
+       <h2>Par formation</h2>
+       <table><thead><tr><th>Formation</th><th class="amount">Entrées</th><th class="amount">Sorties</th><th class="amount">Effectif</th></tr></thead><tbody>${rows}</tbody></table>`
+    );
+    return;
+  }
+  const kpiRows = `
+    <tr><td>CA encaissé</td><td class="amount">${formatCurrency(data.revenue)}</td></tr>
+    <tr><td>Dépenses</td><td class="amount">${formatCurrency(data.expenses)}</td></tr>
+    <tr><td>Résultat net</td><td class="amount">${formatCurrency(data.netIncome)}</td></tr>
+    <tr><td>Taux de recouvrement</td><td class="amount">${Math.round(data.recoveryRate)}%</td></tr>
+    <tr><td>Reste à encaisser</td><td class="amount">${formatCurrency(data.totalToCollect)}</td></tr>
+  `;
+  const categoryRows = data.expensesByCategory
+    .map((c) => `<tr><td>${c.category}</td><td class="amount">${formatCurrency(c.amount)}</td></tr>`)
+    .join("");
+  const formationRows = data.formationBreakdown
+    .map((f) => `<tr><td>${f.name}</td><td class="amount">${f.entries}</td><td class="amount">${f.exits}</td><td class="amount">${f.effectif}</td><td class="amount">${formatCurrency(f.resteAEncaisser)}</td></tr>`)
+    .join("");
+  openPrintWindow(
+    `Bilan - ${data.period.label}`,
+    `<h2>Indicateurs clés</h2>
+     <table><tbody>${kpiRows}</tbody></table>
+     <h2>Dépenses par catégorie</h2>
+     <table><thead><tr><th>Catégorie</th><th class="amount">Montant</th></tr></thead><tbody>${categoryRows || '<tr><td colspan="2">Aucune dépense.</td></tr>'}</tbody></table>
+     <h2>Par formation</h2>
+     <table><thead><tr><th>Formation</th><th class="amount">Entrées</th><th class="amount">Sorties</th><th class="amount">Effectif</th><th class="amount">Reste à encaisser</th></tr></thead><tbody>${formationRows}</tbody></table>`
+  );
+}
+
 export default function DashboardPage() {
   const { user } = useSession();
   const selectedCenterIds = useUIStore((state) => state.selectedCenterIds);
+  const setTopbarAction = useUIStore((state) => state.setTopbarAction);
   const { centers } = useCenters();
   const { formations } = useFormations();
 
@@ -86,7 +118,7 @@ export default function DashboardPage() {
   const [showAllFormations, setShowAllFormations] = useState(false);
   const [sortKey, setSortKey] = useState<"name" | "entries" | "exits" | "net" | "effectif" | "resteAEncaisser">("effectif");
 
-  const { stats, isLoading } = useDashboardStats({
+  const { stats } = useDashboardStats({
     centerId: selectedCenterIds,
     formationId: selectedFormationIds,
     period: periodType,
@@ -95,10 +127,23 @@ export default function DashboardPage() {
   });
 
   const centerSummary = useMemo(() => {
-    if (selectedCenterIds.length === 0) return "Tous les centres";
+    if (centers.length === 1) return centers[0].name;
+    if (selectedCenterIds.length === 0) return centers.length > 1 ? "Tous les centres" : "";
     if (selectedCenterIds.length === 1) return centers.find((c) => c.id === selectedCenterIds[0])?.name ?? "1 centre";
     return `${selectedCenterIds.length} centres sélectionnés`;
   }, [selectedCenterIds, centers]);
+
+  useEffect(() => {
+    if (!stats) {
+      setTopbarAction(null);
+      return;
+    }
+    setTopbarAction({
+      label: stats.financeVisible ? "Exporter le bilan (PDF)" : "Exporter les effectifs (PDF)",
+      onClick: () => handleExportPdf(stats),
+    });
+    return () => setTopbarAction(null);
+  }, [stats, setTopbarAction]);
 
   const formationOptions = formations.map((f) => ({ label: f.name, value: f.id }));
 
@@ -129,50 +174,7 @@ export default function DashboardPage() {
     );
   };
 
-  const handleExportPdf = (data: DashboardStatsDTO) => {
-    // Rôle sans indicateurs financiers : bilan des effectifs uniquement (aucun montant).
-    if (!data.financeVisible) {
-      const rows = data.formationBreakdown
-        .map((f) => `<tr><td>${f.name}</td><td class="amount">${f.entries}</td><td class="amount">${f.exits}</td><td class="amount">${f.effectif}</td></tr>`)
-        .join("");
-      openPrintWindow(
-        `Bilan des effectifs - ${data.period.label}`,
-        `<h2>Effectifs</h2>
-         <table><tbody>
-           <tr><td>Étudiants actifs</td><td class="amount">${data.activeStudents} sur ${data.totalStudents}</td></tr>
-           <tr><td>Entrées</td><td class="amount">${data.studentFlow.entries}</td></tr>
-           <tr><td>Sorties</td><td class="amount">${data.studentFlow.exits}</td></tr>
-         </tbody></table>
-         <h2>Par formation</h2>
-         <table><thead><tr><th>Formation</th><th class="amount">Entrées</th><th class="amount">Sorties</th><th class="amount">Effectif</th></tr></thead><tbody>${rows}</tbody></table>`
-      );
-      return;
-    }
-    const kpiRows = `
-      <tr><td>CA encaissé</td><td class="amount">${formatCurrency(data.revenue)}</td></tr>
-      <tr><td>Dépenses</td><td class="amount">${formatCurrency(data.expenses)}</td></tr>
-      <tr><td>Résultat net</td><td class="amount">${formatCurrency(data.netIncome)}</td></tr>
-      <tr><td>Taux de recouvrement</td><td class="amount">${Math.round(data.recoveryRate)}%</td></tr>
-      <tr><td>Reste à encaisser</td><td class="amount">${formatCurrency(data.totalToCollect)}</td></tr>
-    `;
-    const categoryRows = data.expensesByCategory
-      .map((c) => `<tr><td>${c.category}</td><td class="amount">${formatCurrency(c.amount)}</td></tr>`)
-      .join("");
-    const formationRows = data.formationBreakdown
-      .map((f) => `<tr><td>${f.name}</td><td class="amount">${f.entries}</td><td class="amount">${f.exits}</td><td class="amount">${f.effectif}</td><td class="amount">${formatCurrency(f.resteAEncaisser)}</td></tr>`)
-      .join("");
-    openPrintWindow(
-      `Bilan - ${data.period.label}`,
-      `<h2>Indicateurs clés</h2>
-       <table><tbody>${kpiRows}</tbody></table>
-       <h2>Dépenses par catégorie</h2>
-       <table><thead><tr><th>Catégorie</th><th class="amount">Montant</th></tr></thead><tbody>${categoryRows || '<tr><td colspan="2">Aucune dépense.</td></tr>'}</tbody></table>
-       <h2>Par formation</h2>
-       <table><thead><tr><th>Formation</th><th class="amount">Entrées</th><th class="amount">Sorties</th><th class="amount">Effectif</th><th class="amount">Reste à encaisser</th></tr></thead><tbody>${formationRows}</tbody></table>`
-    );
-  };
-
-  if (isLoading || !stats) {
+  if (!stats) {
     return (
       <div className="space-y-6 pb-10">
         <Skeleton className="h-8 w-56" />
@@ -231,52 +233,24 @@ export default function DashboardPage() {
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
         <div>
           <p className="text-xs text-muted-foreground">
-            {new Date().toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long", year: "numeric" })} · {centerSummary}
+            {new Date().toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long", year: "numeric" })}{centerSummary ? ` · ${centerSummary}` : ""}
           </p>
           <h1 className="text-2xl font-bold tracking-tight text-foreground">
             Bonjour{user ? `, ${user.firstName}` : ''}
           </h1>
         </div>
-        <div className="flex flex-wrap items-center justify-end gap-3">
-        <div className="flex items-center gap-1 bg-secondary/50 rounded-lg p-1 w-fit">
-          {PERIOD_TABS.map((tab) => (
-            <button
-              key={tab.value}
-              onClick={() => setPeriodType(tab.value)}
-              className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap ${
-                periodType === tab.value ? "bg-background text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"
-              }`}
-            >
-              {tab.label}
-            </button>
-          ))}
-        </div>
-        {periodType === "custom" && (
-          <div className="flex items-center gap-2">
-            <DatePicker value={customFrom} onChange={setCustomFrom} placeholder="Date de début" className="w-40" />
-            <DatePicker value={customTo} onChange={setCustomTo} placeholder="Date de fin" className="w-40" minDate={customFrom} />
-          </div>
-        )}
-        <MultiSelect
-          label="Toutes les formations"
-          options={formationOptions}
-          selectedValues={selectedFormationIds}
-          onChange={setSelectedFormationIds}
-          className="w-56"
+        <DashboardFilterBar
+          periodType={periodType}
+          onPeriodChange={setPeriodType}
+          customFrom={customFrom}
+          customTo={customTo}
+          onCustomFromChange={setCustomFrom}
+          onCustomToChange={setCustomTo}
+          formationOptions={formationOptions}
+          selectedFormationIds={selectedFormationIds}
+          onFormationsChange={setSelectedFormationIds}
+          onReset={handleReset}
         />
-        <button
-          onClick={handleReset}
-          className="text-sm font-medium text-muted-foreground hover:text-foreground px-3 py-1.5 rounded-md hover:bg-secondary transition-colors whitespace-nowrap"
-        >
-          Réinitialiser
-        </button>
-        <button
-          onClick={() => handleExportPdf(stats)}
-          className="flex items-center gap-2 bg-primary text-primary-foreground px-3 py-1.5 rounded-md text-sm font-medium hover:bg-primary/90 transition-colors shadow-sm whitespace-nowrap"
-        >
-          <Download className="w-4 h-4" /> {stats.financeVisible ? "Exporter le bilan (PDF)" : "Exporter les effectifs (PDF)"}
-        </button>
-        </div>
       </div>
 
       {/* KPI Cards */}
