@@ -19,6 +19,8 @@ interface Subscription {
   status: 'active' | 'trial' | 'expired' | 'suspended';
   startDate: string;
   endDate: string;
+  maxCenters: number;
+  maxStudents: number;
   plan: Plan | null;
 }
 
@@ -113,7 +115,7 @@ export function SubscriptionSettings() {
             <div className="p-6 border-b border-border bg-secondary/20 flex justify-between items-start">
               <div>
                 <h3 className="text-lg font-bold text-foreground flex items-center gap-2">
-                  Plan {subscription.plan?.name || 'Inconnu'}
+                  {subscription.plan ? `Plan ${subscription.plan.name}` : subscription.status === 'trial' ? 'Essai gratuit' : 'Aucun forfait'}
                   {getStatusBadge(subscription.status)}
                 </h3>
                 <p className="text-sm text-muted-foreground mt-1">
@@ -125,9 +127,13 @@ export function SubscriptionSettings() {
               </div>
               <div className="text-right">
                 <div className="text-2xl font-black text-foreground">
-                  {subscription.plan?.price.toLocaleString()} {subscription.plan?.currency}
+                  {subscription.plan
+                    ? `${subscription.plan.price.toLocaleString('fr-FR')} ${subscription.plan.currency || 'FCFA'}`
+                    : 'Gratuit'}
                 </div>
-                <div className="text-xs text-muted-foreground uppercase tracking-wider">Par mois</div>
+                <div className="text-xs text-muted-foreground uppercase tracking-wider">
+                  {subscription.plan ? 'Par mois' : "Période d'essai"}
+                </div>
               </div>
             </div>
 
@@ -137,11 +143,11 @@ export function SubscriptionSettings() {
                 <ul className="space-y-2 text-sm">
                   <li className="flex justify-between">
                     <span className="text-muted-foreground">Centres :</span>
-                    <span className="font-medium">{formatQuota(subscription.plan?.maxCenters || 0, usage.centers)}</span>
+                    <span className="font-medium">{formatQuota(subscription.maxCenters ?? subscription.plan?.maxCenters ?? 0, usage.centers)}</span>
                   </li>
                   <li className="flex justify-between">
                     <span className="text-muted-foreground" title="Les étudiants qui ont abandonné ou terminé leur formation ne comptent pas.">Apprenants actifs :</span>
-                    <span className="font-medium">{formatQuota(subscription.plan?.maxStudents || 0, usage.students)}</span>
+                    <span className="font-medium">{formatQuota(subscription.maxStudents ?? subscription.plan?.maxStudents ?? 0, usage.students)}</span>
                   </li>
                 </ul>
               </div>

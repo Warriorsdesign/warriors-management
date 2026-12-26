@@ -1,7 +1,7 @@
 import bcrypt from 'bcryptjs';
 import { and, count, eq, gte, sql } from 'drizzle-orm';
 import { db } from '@/lib/db';
-import { auditLogs, plans, subscriptions, users, organizations } from '@/lib/db/schema';
+import { auditLogs, subscriptions, users, organizations } from '@/lib/db/schema';
 import { ApiError } from '@/lib/api/errors';
 import { logAuditEvent } from '@/lib/audit/audit-logger';
 import { ensureOrgSystemRoles } from '@/lib/auth/permissions';
@@ -26,19 +26,14 @@ export async function assertSignupRateLimit(ip: string): Promise<void> {
 }
 
 /**
- * Crée en une transaction l'organisation, son essai gratuit (forfait gratuit, TRIAL_DAYS jours,
- * limites du forfait), ses rôles système et son premier administrateur. À la fin de l'essai,
- * l'accès est coupé tant qu'aucun forfait n'est choisi (voir lib/business/subscriptionAccess.ts).
+ * Crée en une transaction l'organisation, son essai gratuit (TRIAL_DAYS jours, quotas illimités,
+ * sans forfait commercial rattaché), ses rôles système et son premier administrateur. À la fin
+ * de l'essai, l'accès est coupé tant qu'aucun forfait n'est choisi (voir subscriptionAccess.ts).
  */
 export async function createTrialOrganization(input: SignupInput, ip: string) {
   const [existing] = await db.select({ id: users.id }).from(users).where(eq(users.email, input.email)).limit(1);
   if (existing) {
     throw new ApiError(409, 'Un compte existe déjà avec cette adresse email. Connectez-vous ou utilisez une autre adresse.', 'EMAIL_TAKEN');
-  }
-
-  const [plan] = await db.select().from(plans).where(eq(plans.price, 0)).orderBy(plans.createdAt).limit(1);
-  if (!plan) {
-    throw new ApiError(503, "L'essai gratuit n'est pas disponible pour le moment. Contactez-nous.", 'TRIAL_PLAN_MISSING');
   }
 
   const passwordHash = await bcrypt.hash(input.password, 10);
@@ -53,12 +48,12 @@ export async function createTrialOrganization(input: SignupInput, ip: string) {
     await ensureOrgSystemRoles(tx, org.id);
     await tx.insert(subscriptions).values({
         organizationId: org.id,
-        planId: plan.id,
+        planId: null,
         status: 'trial',
         startDate: new Date(),
         endDate,
-        maxCenters: plan.isUnlimitedCenters ? -1 : plan.maxCenters,
-        maxStudents: plan.isUnlimitedStudents ? -1 : plan.maxStudents,
+        maxCenters: -1,
+        maxStudents: -1,
     });
     const [user] = await tx.insert(users).values({
         organizationId: org.id,
@@ -83,7 +78,7 @@ export async function createTrialOrganization(input: SignupInput, ip: string) {
     action: 'ORGANIZATION_SIGNUP',
     resource: 'Organization',
     resourceId: org.id,
-    details: { ip, name: org.name, phone: input.phone, plan: plan.name, trialEndsAt: endDate.toISOString() },
+    details: { ip, name: org.name, phone: input.phone, plan: 'Essai', trialEndsAt: endDate.toISOString() },
   });
 
   return { org, user, trialEndsAt: endDate };
