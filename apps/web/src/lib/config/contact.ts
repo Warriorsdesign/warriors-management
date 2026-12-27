@@ -16,3 +16,6 @@ export function whatsappLink(message: string): string {
 
 /** Durée de l'essai gratuit ouvert depuis la page publique d'inscription. */
 export const TRIAL_DAYS = 90;
+
+/** Mois jusqu'auquel l'accès gratuit de lancement est mis en avant sur le site public. */
+export const FREE_UNTIL_LABEL = 'avril 2027';

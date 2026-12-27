@@ -9,13 +9,21 @@ export const signupSchema = z.object({
   phone: z
     .string()
     .trim()
-    .min(8, 'Numéro de téléphone invalide.')
-    .max(20)
-    .regex(/^[+\d\s().-]+$/, 'Numéro de téléphone invalide.'),
+    .regex(/^\d+$/, 'Le numéro de téléphone doit contenir uniquement des chiffres.')
+    .min(8, 'Le numéro de téléphone doit contenir au moins 8 chiffres.')
+    .max(15, 'Le numéro de téléphone ne peut pas dépasser 15 chiffres.'),
   password: z.string().min(8, 'Le mot de passe doit contenir au moins 8 caractères.').max(100),
   acceptTerms: z.literal(true, { errorMap: () => ({ message: "Vous devez accepter les conditions d'utilisation." }) }),
   /** Champ piège invisible : rempli uniquement par les robots. */
   website: z.string().optional(),
 });
 
+export const signupWithCodeSchema = signupSchema.extend({
+  verificationCode: z
+    .string()
+    .trim()
+    .regex(/^\d{6}$/, 'Saisissez le code à 6 chiffres reçu par e-mail.'),
+});
+
 export type SignupInput = z.infer<typeof signupSchema>;
+export type SignupWithCodeInput = z.infer<typeof signupWithCodeSchema>;

@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server';
 import { ApiError, toErrorResponse } from '@/lib/api/errors';
 import { setAuthCookie } from '@/lib/auth/session';
 import { assertSignupRateLimit, createTrialOrganization } from '@/lib/business/signup';
-import { signupSchema } from '@/lib/validation/signup';
+import { signupWithCodeSchema } from '@/lib/validation/signup';
 import { clientIp } from '@/lib/auth/loginThrottle';
 
 
@@ -12,7 +12,7 @@ import { clientIp } from '@/lib/auth/loginThrottle';
  */
 export async function POST(request: Request) {
   try {
-    const parsed = signupSchema.safeParse(await request.json());
+    const parsed = signupWithCodeSchema.safeParse(await request.json());
     if (!parsed.success) {
       const first = parsed.error.issues[0]?.message ?? 'Formulaire incomplet.';
       throw new ApiError(400, first, 'VALIDATION_ERROR', parsed.error.flatten().fieldErrors);

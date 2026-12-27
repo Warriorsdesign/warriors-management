@@ -297,6 +297,19 @@ export const rolePermissions = pgTable('RolePermission', {
   roleResourceUnique: uniqueIndex('RolePermission_roleId_resource_key').on(table.roleId, table.resource),
 }));
 
+export const emailVerifications = pgTable('EmailVerification', {
+  id: id(),
+  email: text('email').notNull(),
+  codeHash: text('codeHash').notNull(),
+  expiresAt: timestamp('expiresAt', { precision: 3 }).notNull(),
+  attempts: integer('attempts').notNull().default(0),
+  verifiedAt: timestamp('verifiedAt', { precision: 3 }),
+  createdAt: createdAt(),
+}, (table) => ({
+  emailIndex: index('EmailVerification_email_idx').on(table.email),
+  expiresAtIndex: index('EmailVerification_expiresAt_idx').on(table.expiresAt),
+}));
+
 export const centerUsers = pgTable(
   '_CenterUsers',
   {
@@ -344,3 +357,4 @@ export type AuditLog = typeof auditLogs.$inferSelect;
 export type PlatformPayment = typeof platformPayments.$inferSelect;
 export type Role = typeof roles.$inferSelect;
 export type RolePermission = typeof rolePermissions.$inferSelect;
+export type EmailVerification = typeof emailVerifications.$inferSelect;

@@ -1,40 +1,15 @@
 import Link from "next/link";
 import {
   ArrowUpRight, Building2, CalendarClock, Check, FileSpreadsheet, GraduationCap,
-  Plus, Receipt, Wallet,
+  Receipt, Wallet,
 } from "lucide-react";
 import { Accordion, type AccordionItem } from "./Accordion";
 import { DashboardMockup } from "./DashboardMockup";
 import { LandingMotion, MOTION_BOOTSTRAP } from "./LandingMotion";
 import { SiteFooter, SiteHeader } from "./SiteChrome";
-import { CONTACT, TRIAL_DAYS, whatsappLink } from "@/lib/config/contact";
+import { CONTACT, FREE_UNTIL_LABEL, whatsappLink } from "@/lib/config/contact";
 
-export interface LandingPlan {
-  id: string;
-  name: string;
-  price: number;
-  maxCenters: number;
-  maxStudents: number;
-  isUnlimitedCenters: boolean;
-  isUnlimitedStudents: boolean;
-  isPopular: boolean;
-}
-
-const TRIAL_CTA = `Essayer gratuitement ${TRIAL_DAYS} jours`;
-
-function fcfa(value: number): string {
-  return new Intl.NumberFormat("fr-FR").format(value).replace(/ | /g, " ");
-}
-
-/** Étiquette de section : pastille teintée, « + » prune, libellé en casse normale. */
-function Kicker({ children }: { children: React.ReactNode }) {
-  return (
-    <p className="lp-kicker" data-reveal>
-      <Plus className="lp-kicker__icon" aria-hidden="true" />
-      {children}
-    </p>
-  );
-}
+const TRIAL_CTA = "Commencer gratuitement";
 
 function TrialButton({ variant = "primary" }: { variant?: "primary" | "accent" | "light" }) {
   return (
@@ -163,88 +138,27 @@ const FAQ: AccordionItem[] = [
   },
   {
     title: "J’ai plusieurs centres. Est-ce que ça fonctionne ?",
-    content: <p className="lp-muted max-w-[65ch]">Oui. Vous les voyez ensemble ou un par un. Le nombre de centres dépend du forfait.</p>,
+    content: <p className="lp-muted max-w-[65ch]">Oui. Vous les suivez ensemble ou un par un, et vous créez autant de centres que nécessaire pendant la période gratuite.</p>,
   },
   {
     title: "Je dois tout ressaisir ?",
     content: <p className="lp-muted max-w-[65ch]">Non. Formations, classes et étudiants s’importent depuis Excel, chaque ligne vérifiée avant l’import.</p>,
   },
   {
-    title: `Et après les ${TRIAL_DAYS} jours ?`,
+    title: `Que se passe-t-il en ${FREE_UNTIL_LABEL} ?`,
     content: (
       <p className="lp-muted max-w-[65ch]">
-        Votre espace est mis en pause, rien n’est effacé. Choisissez un forfait, réglez par Mobile Money, et vous reprenez là où vous en étiez.
+        Vous décidez librement si vous souhaitez continuer. Aucun montant n’est prélevé automatiquement et toutes vos données restent conservées.
       </p>
     ),
   },
 ];
 
 // ---------------------------------------------------------------------------
-// Tarifs (lus en base)
-// ---------------------------------------------------------------------------
-
-function titleCase(name: string): string {
-  return name.charAt(0).toUpperCase() + name.slice(1).toLowerCase();
-}
-
-function planLimits(p: LandingPlan): string[] {
-  const centers = p.isUnlimitedCenters || p.maxCenters === -1 ? "Centres illimités" : `${p.maxCenters} centre${p.maxCenters > 1 ? "s" : ""}`;
-  const students = p.isUnlimitedStudents || p.maxStudents === -1 ? "Apprenants illimités" : `Jusqu’à ${fcfa(p.maxStudents)} apprenants`;
-  return [centers, students, "Toutes les fonctionnalités"];
-}
-
-function planPitch(p: LandingPlan): string {
-  if (p.price === 0) return "Pour découvrir l’outil avec vos données.";
-  if (p.isUnlimitedCenters || p.maxCenters === -1) return "Pour les établissements à plusieurs sites.";
-  return "Pour un centre qui grandit.";
-}
-
-function PlanCard({ plan }: { plan: LandingPlan }) {
-  const name = titleCase(plan.name);
-  const free = plan.price === 0;
-  return (
-    <div className={`lp-card lp-plan ${plan.isPopular ? "lp-plan--featured" : ""}`} data-reveal>
-      <div className="flex items-center justify-between gap-3">
-        <h3 className="lp-h3">{name}</h3>
-        {plan.isPopular && <span className="lp-plan__badge">Recommandé</span>}
-      </div>
-      <p className="mt-1 text-[15px] lp-muted">{planPitch(plan)}</p>
-      <p className="mt-6 flex items-baseline gap-1.5 flex-wrap">
-        {free ? (
-          <><span className="text-4xl font-bold tracking-tight">Gratuit</span><span className="lp-muted">pendant {TRIAL_DAYS} jours</span></>
-        ) : (
-          <><span className="text-4xl font-bold tracking-tight tabular-nums">{fcfa(plan.price)}</span><span className="lp-muted">FCFA / mois</span></>
-        )}
-      </p>
-      <ul className="mt-6 space-y-2.5 flex-1">
-        {planLimits(plan).map((l) => (
-          <li key={l} className="flex items-center gap-2.5"><Check className="w-5 h-5 lp-plan__check shrink-0" aria-hidden="true" />{l}</li>
-        ))}
-      </ul>
-      {free ? (
-        <Link href="/essai" className="lp-btn lp-btn--primary mt-8">
-          Commencer l’essai
-          <span className="lp-btn__dot" aria-hidden="true"><ArrowUpRight className="w-4 h-4" /></span>
-        </Link>
-      ) : (
-        <a
-          href={whatsappLink(`Bonjour, je souhaite souscrire au forfait ${name} pour mon établissement.`)}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="lp-btn lp-btn--ghost mt-8"
-        >
-          Choisir {name}
-        </a>
-      )}
-    </div>
-  );
-}
-
-// ---------------------------------------------------------------------------
 // Page
 // ---------------------------------------------------------------------------
 
-export function Landing({ plans }: { plans: LandingPlan[] }) {
+export function Landing() {
   return (
     <div className="lp min-h-screen">
       <script dangerouslySetInnerHTML={{ __html: MOTION_BOOTSTRAP }} />
@@ -260,7 +174,7 @@ export function Landing({ plans }: { plans: LandingPlan[] }) {
                 Sachez chaque jour ce qui se passe dans votre centre de formation.
               </h1>
               <p className="lp-lead mt-6" data-reveal>
-                Inscriptions, paiements et dépenses au même endroit. Les chiffres du jour, chaque matin.
+                Inscriptions, paiements et dépenses au même endroit. Utilisez toutes les fonctionnalités gratuitement jusqu’en {FREE_UNTIL_LABEL}, sans carte ni engagement.
               </p>
               <div className="lp-hero__actions mt-8" data-reveal>
                 <TrialButton />
@@ -277,8 +191,7 @@ export function Landing({ plans }: { plans: LandingPlan[] }) {
         <section className="lp-section">
           <div className="lp-wrap lp-manifesto__layout">
             <div>
-              <Kicker>Notre conviction</Kicker>
-              <p className="lp-manifesto__text mt-6" data-split="scroll">
+              <p className="lp-manifesto__text" data-split="scroll">
                 Votre centre mérite des chiffres <span className="lp-hl">à jour,</span> pas des souvenirs de fin de mois.
               </p>
             </div>
@@ -301,8 +214,7 @@ export function Landing({ plans }: { plans: LandingPlan[] }) {
         {/* 3. Fonctionnalités */}
         <section id="fonctionnalites" className="lp-section scroll-mt-20">
           <div className="lp-wrap">
-            <Kicker>Fonctionnalités</Kicker>
-            <h2 className="lp-h2 mt-4 max-w-[20ch]" data-reveal>Tout votre centre, sur un seul écran.</h2>
+            <h2 className="lp-h2 max-w-[20ch]" data-reveal>Tout votre centre, sur un seul écran.</h2>
             <div className="lp-bento mt-12" data-stagger>
               <article className="lp-tile lp-tile--soft" data-reveal>
                 <div className="lp-chips" aria-hidden="true">
@@ -359,8 +271,7 @@ export function Landing({ plans }: { plans: LandingPlan[] }) {
         <section id="fonctionnement" className="lp-section scroll-mt-20">
           <div className="lp-wrap lp-grid gap-y-10">
             <div className="col-span-12 lg:col-span-4">
-              <Kicker>Fonctionnement</Kicker>
-              <h2 className="lp-h2 mt-4" data-reveal>Quatre gestes, les chiffres suivent.</h2>
+              <h2 className="lp-h2" data-reveal>Quatre gestes, les chiffres suivent.</h2>
             </div>
             <div className="col-span-12 lg:col-span-8" data-reveal>
               <Accordion items={HOW} defaultOpen={0} />
@@ -368,14 +279,67 @@ export function Landing({ plans }: { plans: LandingPlan[] }) {
           </div>
         </section>
 
-        {/* 5. Tarifs */}
-        <section id="tarifs" className="lp-section scroll-mt-20">
+        {/* 5. Accès gratuit */}
+        <section id="acces-gratuit" className="lp-section scroll-mt-20">
           <div className="lp-wrap">
-            <Kicker>Tarifs</Kicker>
-            <h2 className="lp-h2 mt-4 max-w-[22ch]" data-reveal>Un tarif à la taille de votre établissement.</h2>
-            <p className="lp-lead mt-4" data-reveal>Toutes les fonctionnalités dans chaque forfait. Paiement par Mobile Money.</p>
+            <h2 className="lp-h2 max-w-[22ch]" data-reveal>Gratuit jusqu’en {FREE_UNTIL_LABEL}. Sans limites.</h2>
+            <p className="lp-lead mt-4" data-reveal>
+              Créez votre établissement aujourd’hui et gérez votre activité en conditions réelles, sans rien payer jusqu’en {FREE_UNTIL_LABEL}.
+            </p>
             <div className="lp-plans mt-12" data-stagger>
-              {plans.map((p) => <PlanCard key={p.id} plan={p} />)}
+              <div className="lp-card lp-plan lp-plan--featured" data-reveal>
+                <div className="flex items-center justify-between gap-3">
+                  <h3 className="lp-h3">Accès complet</h3>
+                  <span className="lp-plan__badge">Offre de lancement</span>
+                </div>
+                <p className="mt-1 text-[15px] lp-muted">Toutes les fonctionnalités, avec vos vraies données.</p>
+                <p className="mt-6 flex items-baseline gap-1.5 flex-wrap">
+                  <span className="text-4xl font-bold tracking-tight">Gratuit</span>
+                  <span className="lp-muted">jusqu’en {FREE_UNTIL_LABEL}</span>
+                </p>
+                <ul className="mt-6 space-y-2.5 flex-1">
+                  {[
+                    "Centres et apprenants illimités",
+                    "Suivi des inscriptions, paiements, dépenses et rapports",
+                    "Import Excel vérifié et rôles personnalisés par centre",
+                    "Sans carte bancaire ni engagement",
+                  ].map((item) => (
+                    <li key={item} className="flex items-center gap-2.5">
+                      <Check className="w-5 h-5 lp-plan__check shrink-0" aria-hidden="true" />
+                      {item}
+                    </li>
+                  ))}
+                </ul>
+                <Link href="/essai" className="lp-btn lp-btn--light mt-8">
+                  Créer mon espace gratuit
+                  <span className="lp-btn__dot" aria-hidden="true"><ArrowUpRight className="w-4 h-4" /></span>
+                </Link>
+              </div>
+
+              <div className="lp-card lp-plan" data-reveal>
+                <h3 className="lp-h3">Et après {FREE_UNTIL_LABEL} ?</h3>
+                <p className="mt-1 text-[15px] lp-muted">Vous restez libre de décider, sans aucune surprise.</p>
+                <ul className="mt-6 space-y-2.5 flex-1">
+                  {[
+                    "Aucun prélèvement automatique",
+                    "Toutes vos données restent intégralement conservées",
+                    "Mise en place accompagnée sur WhatsApp si besoin",
+                  ].map((item) => (
+                    <li key={item} className="flex items-center gap-2.5">
+                      <Check className="w-5 h-5 lp-plan__check shrink-0" aria-hidden="true" />
+                      {item}
+                    </li>
+                  ))}
+                </ul>
+                <a
+                  href={whatsappLink("Bonjour, j'ai une question sur l'accès gratuit à Warriors Management.")}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="lp-btn lp-btn--ghost mt-8"
+                >
+                  Nous écrire sur WhatsApp
+                </a>
+              </div>
             </div>
           </div>
         </section>
@@ -384,8 +348,7 @@ export function Landing({ plans }: { plans: LandingPlan[] }) {
         <section id="faq" className="lp-section scroll-mt-20">
           <div className="lp-wrap lp-grid gap-y-10">
             <div className="col-span-12 lg:col-span-4">
-              <Kicker>Questions</Kicker>
-              <h2 className="lp-h2 mt-4" data-reveal>Vos questions.</h2>
+              <h2 className="lp-h2" data-reveal>Vos questions.</h2>
               <div className="mt-8 flex flex-col items-start gap-2" data-reveal>
                 <a className="lp-btn lp-btn--ghost" href={whatsappLink("Bonjour, j'ai une question sur Warriors Management.")} target="_blank" rel="noopener noreferrer">
                   WhatsApp : {CONTACT.whatsappDisplay}
@@ -403,8 +366,7 @@ export function Landing({ plans }: { plans: LandingPlan[] }) {
         <section className="lp-poster-wrap">
           <div className="lp-wrap">
             <div className="lp-poster">
-              <p className="lp-kicker"><Plus className="lp-kicker__icon" aria-hidden="true" />Essai gratuit, sans engagement</p>
-              <h2 className="lp-display mt-5" data-split>Pilotez votre centre avec des chiffres, pas des suppositions.</h2>
+              <h2 className="lp-display" data-split>Pilotez votre centre avec des chiffres, pas des suppositions.</h2>
               <p className="lp-lead mt-6" data-reveal>Créez votre espace, importez vos fichiers, invitez votre équipe.</p>
               <div className="mt-10" data-reveal>
                 <TrialButton variant="light" />
