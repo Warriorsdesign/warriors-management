@@ -23,7 +23,7 @@ interface EditSubscriptionModalProps {
     plan: string;
     planId?: string | null;
     status: string;
-    endDate: string;
+    endDate: string | null;
     maxCenters: number;
     maxStudents: number;
     organization: {
@@ -93,7 +93,7 @@ export function EditSubscriptionModal({
           id: subscription.id,
           planId: planId || undefined,
           status,
-          endDate: new Date(endDate).toISOString(),
+          endDate: endDate ? new Date(endDate).toISOString() : null,
           maxCenters: Number(maxCenters),
           maxStudents: Number(maxStudents),
         }),
@@ -157,12 +157,11 @@ export function EditSubscriptionModal({
         </div>
 
         <div className="space-y-1.5">
-          <label className="text-xs font-semibold text-foreground">Date d’échéance</label>
+          <label className="text-xs font-semibold text-foreground">Date d’échéance (optionnel)</label>
           <div className="relative">
             <Calendar className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
             <input
               type="date"
-              required
               value={endDate}
               onChange={(e) => setEndDate(e.target.value)}
               className="w-full pl-9 pr-3 py-2 bg-background border border-border rounded-lg text-xs text-foreground focus:outline-none focus:border-primary"

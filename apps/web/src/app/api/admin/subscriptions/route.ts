@@ -27,8 +27,12 @@ export const GET = withAdminRoute(async (_req, { searchParams }) => {
   const now = new Date();
   const enhanced = rows.map(({ subscription, organization, plan }) => {
     let computedStatus = subscription.status;
-    if (new Date(subscription.endDate) < now && subscription.status !== 'suspended') computedStatus = 'expired';
-    const daysLeft = Math.ceil((new Date(subscription.endDate).getTime() - now.getTime()) / 86400000);
+    let daysLeft: number | null = null;
+    if (subscription.endDate) {
+      const end = new Date(subscription.endDate);
+      if (end < now && subscription.status !== 'suspended') computedStatus = 'expired';
+      daysLeft = Math.ceil((end.getTime() - now.getTime()) / 86400000);
+    }
     return { ...subscription, status: computedStatus, daysLeft, organization, plan: plan?.name ?? '-', planId: subscription.planId };
   });
   const total = Number(totalRow?.value ?? 0);
@@ -44,7 +48,7 @@ export const PATCH = withAdminRoute(async (req, { adminUser }) => {
   const [updated] = await db.update(subscriptions).set({
     planId: planId || existing.planId,
     status: status || existing.status,
-    endDate: endDate ? new Date(endDate) : existing.endDate,
+    endDate: endDate === null || endDate === '' ? null : endDate ? new Date(endDate) : existing.endDate,
     maxCenters: maxCenters !== undefined ? Number(maxCenters) : existing.maxCenters,
     maxStudents: maxStudents !== undefined ? Number(maxStudents) : existing.maxStudents,
   }).where(eq(subscriptions.id, id)).returning();

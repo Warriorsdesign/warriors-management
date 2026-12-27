@@ -34,7 +34,7 @@ export const POST = withAdminRoute(async (req, { adminUser, params }) => {
     await db.update(subscriptions).set({ status: 'suspended' }).where(eq(subscriptions.organizationId, id));
   } else if (status === 'actif' && subscription?.status === 'suspended') {
     // Si on réactive, remettre la souscription en active si la date n'est pas dépassée
-    const isStillValid = new Date(subscription.endDate) > new Date();
+    const isStillValid = !subscription.endDate || new Date(subscription.endDate) > new Date();
     await db.update(subscriptions).set({ status: isStillValid ? 'active' : 'expired' }).where(eq(subscriptions.organizationId, id));
   }
 

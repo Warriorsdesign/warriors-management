@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { SiteFooter, SiteHeader } from "@/components/landing/SiteChrome";
-import { CONTACT, TRIAL_DAYS } from "@/lib/config/contact";
+import { CONTACT } from "@/lib/config/contact";
 
 export const metadata: Metadata = {
   title: "Informations légales · Warriors Management",
@@ -62,7 +62,7 @@ export default function InformationsLegalesPage() {
             <p>La personne qui crée l’espace déclare agir au nom de l’établissement et être habilitée à l’engager. Elle devient administrateur de l’espace et fournit des informations exactes. Chaque utilisateur est responsable de la confidentialité de son matricule et de son mot de passe.</p>
           </Sub>
           <Sub title="3. Essai gratuit">
-            <p>Chaque nouvel établissement bénéficie d’un essai gratuit de {TRIAL_DAYS} jours, dans les limites du forfait d’essai. À l’issue de l’essai, l’accès est suspendu tant qu’aucun forfait payant n’a été choisi. Aucun montant n’est prélevé automatiquement.</p>
+            <p>Chaque nouvel établissement bénéficie d’une période d’essai gratuite. À l’issue de l’essai, l’accès est suspendu tant qu’aucun forfait payant n’a été choisi. Aucun montant n’est prélevé automatiquement.</p>
           </Sub>
           <Sub title="4. Forfaits et paiement">
             <p>Les forfaits, leurs limites et leurs prix sont indiqués sur le site. L’abonnement est réglé d’avance, par Mobile Money ou selon les modalités convenues avec l’éditeur. Le forfait est activé à réception du paiement. À l’échéance, faute de renouvellement, l’accès est suspendu ; les données sont conservées.</p>

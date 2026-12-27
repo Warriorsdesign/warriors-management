@@ -7,7 +7,6 @@ import { ApiError } from '@/lib/api/errors';
 import { logAuditEvent } from '@/lib/audit/audit-logger';
 import { ensureOrgSystemRoles } from '@/lib/auth/permissions';
 import { generateUserMatricule } from '@/lib/business/matricule';
-import { TRIAL_DAYS } from '@/lib/config/contact';
 import { sendSignupVerificationCode } from '@/lib/email/resend';
 import type { SignupInput, SignupWithCodeInput } from '@/lib/validation/signup';
 
@@ -122,10 +121,9 @@ export async function requestSignupVerificationCode(input: SignupInput, ip: stri
 }
 
 /**
- * Crée en une transaction l'organisation, son essai gratuit (TRIAL_DAYS jours, quotas illimités,
+ * Crée en une transaction l'organisation, son accès gratuit sans échéance (quotas illimités,
  * sans forfait commercial rattaché), ses rôles système et son premier administrateur, après
- * validation du code OTP envoyé par e-mail. À la fin de l'essai, l'accès est coupé tant qu'aucun
- * forfait n'est choisi (voir subscriptionAccess.ts).
+ * validation du code OTP envoyé par e-mail.
  */
 export async function createTrialOrganization(input: SignupWithCodeInput, ip: string) {
   const [existing] = await db.select({ id: users.id }).from(users).where(eq(users.email, input.email)).limit(1);
@@ -165,7 +163,6 @@ export async function createTrialOrganization(input: SignupWithCodeInput, ip: st
 
   const passwordHash = await bcrypt.hash(input.password, 10);
   const matricule = await generateUserMatricule(input.organizationName);
-  const endDate = new Date(Date.now() + TRIAL_DAYS * 24 * 60 * 60 * 1000);
 
   const { org, user } = await db.transaction(async (tx) => {
     const [consumed] = await tx
@@ -187,7 +184,7 @@ export async function createTrialOrganization(input: SignupWithCodeInput, ip: st
       planId: null,
       status: 'trial',
       startDate: new Date(),
-      endDate,
+      endDate: null,
       maxCenters: -1,
       maxStudents: -1,
     });
@@ -214,8 +211,8 @@ export async function createTrialOrganization(input: SignupWithCodeInput, ip: st
     action: 'ORGANIZATION_SIGNUP',
     resource: 'Organization',
     resourceId: org.id,
-    details: { ip, name: org.name, phone: input.phone, plan: 'Essai', trialEndsAt: endDate.toISOString() },
+    details: { ip, name: org.name, phone: input.phone, plan: 'Essai' },
   });
 
-  return { org, user, trialEndsAt: endDate };
+  return { org, user };
 }

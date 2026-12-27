@@ -226,7 +226,7 @@ export const subscriptions = pgTable('Subscription', {
   planId: text('planId').references(() => plans.id),
   status: text('status').notNull().default('trial'),
   startDate: timestamp('startDate', { precision: 3 }).notNull().defaultNow(),
-  endDate: timestamp('endDate', { precision: 3 }).notNull(),
+  endDate: timestamp('endDate', { precision: 3 }),
   maxCenters: integer('maxCenters').notNull().default(3),
   maxStudents: integer('maxStudents').notNull().default(200),
   createdAt: createdAt(),

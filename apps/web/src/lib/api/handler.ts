@@ -60,7 +60,7 @@ export function withApiRoute<P = Record<string, string>>(
           throw new ApiError(403, 'Votre organisation est suspendue. Accès refusé.', 'ORG_SUSPENDED');
         }
         const org = { status: access.status, name: access.name };
-        const subscription = access.subscriptionStatus && access.subscriptionEndDate
+        const subscription = access.subscriptionStatus
           ? {
               status: access.subscriptionStatus,
               endDate: access.subscriptionEndDate,

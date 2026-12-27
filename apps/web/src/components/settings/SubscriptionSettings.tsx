@@ -18,7 +18,7 @@ interface Subscription {
   id: string;
   status: 'active' | 'trial' | 'expired' | 'suspended';
   startDate: string;
-  endDate: string;
+  endDate: string | null;
   maxCenters: number;
   maxStudents: number;
   plan: Plan | null;
@@ -119,10 +119,19 @@ export function SubscriptionSettings() {
                   {getStatusBadge(subscription.status)}
                 </h3>
                 <p className="text-sm text-muted-foreground mt-1">
-                  Valide du {format(new Date(subscription.startDate), 'dd MMM yyyy', { locale: fr })} au{' '}
-                  <span className="font-semibold text-foreground">
-                    {format(new Date(subscription.endDate), 'dd MMM yyyy', { locale: fr })}
-                  </span>
+                  {subscription.endDate ? (
+                    <>
+                      Valide du {format(new Date(subscription.startDate), 'dd MMM yyyy', { locale: fr })} au{' '}
+                      <span className="font-semibold text-foreground">
+                        {format(new Date(subscription.endDate), 'dd MMM yyyy', { locale: fr })}
+                      </span>
+                    </>
+                  ) : (
+                    <>
+                      Actif depuis le {format(new Date(subscription.startDate), 'dd MMM yyyy', { locale: fr })} ·{' '}
+                      <span className="font-semibold text-foreground">Sans échéance</span>
+                    </>
+                  )}
                 </p>
               </div>
               <div className="text-right">

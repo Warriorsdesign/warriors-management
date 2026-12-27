@@ -24,10 +24,10 @@ export async function POST(request: Request) {
 
     const ip = clientIp(request);
     await assertSignupRateLimit(ip);
-    const { user, trialEndsAt } = await createTrialOrganization(parsed.data, ip);
+    const { user } = await createTrialOrganization(parsed.data, ip);
 
     const response = NextResponse.json(
-      { matricule: user.matricule, trialEndsAt: trialEndsAt.toISOString(), redirectTo: '/onboarding' },
+      { matricule: user.matricule, redirectTo: '/onboarding' },
       { status: 201 }
     );
     await setAuthCookie(response, { userId: user.id, orgId: user.organizationId ?? '', roles: user.roles });

@@ -2,10 +2,9 @@ import type { Metadata } from "next";
 import { Check } from "lucide-react";
 import { SiteFooter, SiteHeader } from "@/components/landing/SiteChrome";
 import { SignupForm } from "@/components/landing/SignupForm";
-import { FREE_UNTIL_LABEL } from "@/lib/config/contact";
 
 export const metadata: Metadata = {
-  title: `Gratuit jusqu'en ${FREE_UNTIL_LABEL} · Warriors Management`,
+  title: "Essayer gratuitement · Warriors Management",
   description: "Créez l'espace de votre centre de formation et découvrez votre tableau de bord avec vos propres données.",
 };
 
@@ -25,7 +24,7 @@ export default function EssaiPage() {
             Créez l’espace de votre établissement.
           </h1>
           <p className="mt-4 text-lg text-muted-foreground leading-relaxed">
-            Profitez gratuitement de toutes les fonctionnalités jusqu’en {FREE_UNTIL_LABEL}, avec vos vraies données et sans limite.
+            Essayez gratuitement toutes les fonctionnalités avec vos vraies données, sans limite.
             Aucune carte bancaire n’est demandée et rien n’est prélevé automatiquement.
           </p>
           <ul className="mt-8 space-y-3">

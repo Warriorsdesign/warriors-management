@@ -33,7 +33,7 @@ interface OrganizationItem {
   subscription?: {
     plan: string;
     status: string;
-    endDate: string;
+    endDate: string | null;
   } | null;
   _count: {
     centers: number;
@@ -216,7 +216,9 @@ export default function AdminOrganizationsPage() {
                             {org.subscription.plan}
                           </span>
                           <p className="text-[10px] text-muted-foreground">
-                            Exp. {new Date(org.subscription.endDate).toLocaleDateString("fr-FR")}
+                            {org.subscription.endDate
+                              ? `Exp. ${new Date(org.subscription.endDate).toLocaleDateString("fr-FR")}`
+                              : "Sans échéance"}
                           </p>
                         </div>
                       ) : (

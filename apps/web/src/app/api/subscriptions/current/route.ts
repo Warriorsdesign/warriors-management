@@ -13,7 +13,7 @@ export const GET = withApiRoute(async (_req, { tx, orgId }) => {
 
   // Calculer dynamiquement le statut expiré (si on n'a pas encore fait la tâche en background)
   const [sub] = await tx.select().from(subscriptions).where(eq(subscriptions.organizationId, orgId)).limit(1);
-  if (sub && new Date(sub.endDate) < new Date() && sub.status !== 'suspended') sub.status = 'expired';
+  if (sub && sub.endDate && new Date(sub.endDate) < new Date() && sub.status !== 'suspended') sub.status = 'expired';
   const [plan] = sub?.planId ? await tx.select().from(plans).where(eq(plans.id, sub.planId)).limit(1) : [undefined];
   const [centerCount] = await tx.select({ value: count() }).from(centers).where(eq(centers.organizationId, orgId));
   const payments = await tx.select().from(platformPayments).where(eq(platformPayments.organizationId, orgId)).orderBy(desc(platformPayments.date));

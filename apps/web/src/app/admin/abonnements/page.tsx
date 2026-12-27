@@ -23,10 +23,10 @@ interface SubscriptionItem {
   planId: string | null;
   status: string;
   startDate: string;
-  endDate: string;
+  endDate: string | null;
   maxCenters: number;
   maxStudents: number;
-  daysLeft: number;
+  daysLeft: number | null;
   organization: {
     id: string;
     name: string;
@@ -149,8 +149,8 @@ export default function AdminSubscriptionsPage() {
                 </tr>
               ) : (
                 data.subscriptions.map((sub) => {
-                  const isExpiringSoon = sub.daysLeft > 0 && sub.daysLeft <= 7;
-                  const isExpired = sub.daysLeft <= 0;
+                  const isExpiringSoon = sub.daysLeft !== null && sub.daysLeft > 0 && sub.daysLeft <= 7;
+                  const isExpired = sub.daysLeft !== null && sub.daysLeft <= 0;
 
                   return (
                     <tr
@@ -215,16 +215,22 @@ export default function AdminSubscriptionsPage() {
 
                       {/* End Date */}
                       <td className="py-3.5 px-4 font-mono text-[11px] text-foreground">
-                        {new Date(sub.endDate).toLocaleDateString("fr-FR", {
-                          day: "2-digit",
-                          month: "short",
-                          year: "numeric",
-                        })}
+                        {sub.endDate
+                          ? new Date(sub.endDate).toLocaleDateString("fr-FR", {
+                              day: "2-digit",
+                              month: "short",
+                              year: "numeric",
+                            })
+                          : "Sans échéance"}
                       </td>
 
                       {/* Days Left */}
                       <td className="py-3.5 px-4">
-                        {isExpired ? (
+                        {sub.daysLeft === null ? (
+                          <span className="text-[11px] text-muted-foreground font-medium">
+                            Illimité
+                          </span>
+                        ) : isExpired ? (
                           <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-destructive">
                             <AlertTriangle className="w-3 h-3" />
                             Expiré ({Math.abs(sub.daysLeft)}j)

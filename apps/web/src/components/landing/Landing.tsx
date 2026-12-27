@@ -7,9 +7,9 @@ import { Accordion, type AccordionItem } from "./Accordion";
 import { DashboardMockup } from "./DashboardMockup";
 import { LandingMotion, MOTION_BOOTSTRAP } from "./LandingMotion";
 import { SiteFooter, SiteHeader } from "./SiteChrome";
-import { CONTACT, FREE_UNTIL_LABEL, whatsappLink } from "@/lib/config/contact";
+import { CONTACT, whatsappLink } from "@/lib/config/contact";
 
-const TRIAL_CTA = "Commencer gratuitement";
+const TRIAL_CTA = "Essayer gratuitement";
 
 function TrialButton({ variant = "primary" }: { variant?: "primary" | "accent" | "light" }) {
   return (
@@ -138,17 +138,17 @@ const FAQ: AccordionItem[] = [
   },
   {
     title: "J’ai plusieurs centres. Est-ce que ça fonctionne ?",
-    content: <p className="lp-muted max-w-[65ch]">Oui. Vous les suivez ensemble ou un par un, et vous créez autant de centres que nécessaire pendant la période gratuite.</p>,
+    content: <p className="lp-muted max-w-[65ch]">Oui. Vous les suivez ensemble ou un par un, et vous créez autant de centres que nécessaire.</p>,
   },
   {
     title: "Je dois tout ressaisir ?",
     content: <p className="lp-muted max-w-[65ch]">Non. Formations, classes et étudiants s’importent depuis Excel, chaque ligne vérifiée avant l’import.</p>,
   },
   {
-    title: `Que se passe-t-il en ${FREE_UNTIL_LABEL} ?`,
+    title: "Y a-t-il un engagement ou une carte bancaire demandée ?",
     content: (
       <p className="lp-muted max-w-[65ch]">
-        Vous décidez librement si vous souhaitez continuer. Aucun montant n’est prélevé automatiquement et toutes vos données restent conservées.
+        Non. Vous créez votre espace gratuitement, sans carte bancaire et sans prélèvement automatique. Toutes vos données vous appartiennent et restent conservées.
       </p>
     ),
   },
@@ -174,7 +174,7 @@ export function Landing() {
                 Sachez chaque jour ce qui se passe dans votre centre de formation.
               </h1>
               <p className="lp-lead mt-6" data-reveal>
-                Inscriptions, paiements et dépenses au même endroit. Utilisez toutes les fonctionnalités gratuitement jusqu’en {FREE_UNTIL_LABEL}, sans carte ni engagement.
+                Inscriptions, paiements et dépenses au même endroit. Essayez toutes les fonctionnalités gratuitement, sans carte ni engagement.
               </p>
               <div className="lp-hero__actions mt-8" data-reveal>
                 <TrialButton />
@@ -282,20 +282,20 @@ export function Landing() {
         {/* 5. Accès gratuit */}
         <section id="acces-gratuit" className="lp-section scroll-mt-20">
           <div className="lp-wrap">
-            <h2 className="lp-h2 max-w-[22ch]" data-reveal>Gratuit jusqu’en {FREE_UNTIL_LABEL}. Sans limites.</h2>
+            <h2 className="lp-h2 max-w-[22ch]" data-reveal>Essayez gratuitement. Sans limites.</h2>
             <p className="lp-lead mt-4" data-reveal>
-              Créez votre établissement aujourd’hui et gérez votre activité en conditions réelles, sans rien payer jusqu’en {FREE_UNTIL_LABEL}.
+              Créez votre établissement aujourd’hui et gérez votre activité en conditions réelles, gratuitement et sans engagement.
             </p>
             <div className="lp-plans mt-12" data-stagger>
               <div className="lp-card lp-plan lp-plan--featured" data-reveal>
                 <div className="flex items-center justify-between gap-3">
                   <h3 className="lp-h3">Accès complet</h3>
-                  <span className="lp-plan__badge">Offre de lancement</span>
+                  <span className="lp-plan__badge">Sans engagement</span>
                 </div>
                 <p className="mt-1 text-[15px] lp-muted">Toutes les fonctionnalités, avec vos vraies données.</p>
                 <p className="mt-6 flex items-baseline gap-1.5 flex-wrap">
                   <span className="text-4xl font-bold tracking-tight">Gratuit</span>
-                  <span className="lp-muted">jusqu’en {FREE_UNTIL_LABEL}</span>
+                  <span className="lp-muted">sans engagement</span>
                 </p>
                 <ul className="mt-6 space-y-2.5 flex-1">
                   {[
@@ -311,13 +311,13 @@ export function Landing() {
                   ))}
                 </ul>
                 <Link href="/essai" className="lp-btn lp-btn--light mt-8">
-                  Créer mon espace gratuit
+                  Essayer gratuitement
                   <span className="lp-btn__dot" aria-hidden="true"><ArrowUpRight className="w-4 h-4" /></span>
                 </Link>
               </div>
 
               <div className="lp-card lp-plan" data-reveal>
-                <h3 className="lp-h3">Et après {FREE_UNTIL_LABEL} ?</h3>
+                <h3 className="lp-h3">Une question avant de démarrer ?</h3>
                 <p className="mt-1 text-[15px] lp-muted">Vous restez libre de décider, sans aucune surprise.</p>
                 <ul className="mt-6 space-y-2.5 flex-1">
                   {[

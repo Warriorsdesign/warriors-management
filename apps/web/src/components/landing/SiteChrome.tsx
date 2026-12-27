@@ -1,6 +1,6 @@
 import "./landing.css";
 import { ShieldCheck } from "lucide-react";
-import { CONTACT, FREE_UNTIL_LABEL, whatsappLink } from "@/lib/config/contact";
+import { CONTACT, whatsappLink } from "@/lib/config/contact";
 
 // Liens en <a> (navigation complète) : le site public et l'application ont des mises en page
 // racine différentes (voir app/layout.tsx), une navigation côté client garderait la mauvaise.
@@ -35,7 +35,7 @@ export function SiteFooter() {
           <div>
             <p className="font-bold text-[15px]">Compte</p>
             <ul className="mt-3 space-y-2 text-[15px]">
-              <li><a href="/essai">Gratuit jusqu’en {FREE_UNTIL_LABEL}</a></li>
+              <li><a href="/essai">Essayer gratuitement</a></li>
               <li><a href="/login">Se connecter</a></li>
             </ul>
           </div>

@@ -129,7 +129,7 @@ function LoginForm() {
 
       <p className="mt-6 text-sm text-muted-foreground text-center z-10">
         Pas encore de compte ?{" "}
-        <a href="/essai" className="font-semibold text-foreground hover:underline">Essayer gratuitement 14 jours</a>
+        <a href="/essai" className="font-semibold text-foreground hover:underline">Essayer gratuitement</a>
       </p>
       {/* <a> et non <Link> : le site public a sa propre mise en page racine (voir app/layout.tsx). */}
       <a href="/" className="mt-2 text-xs text-muted-foreground hover:text-foreground z-10">Retour au site</a>

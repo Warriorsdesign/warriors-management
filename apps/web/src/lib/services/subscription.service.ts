@@ -1,4 +1,4 @@
-import { and, eq, inArray, lt, notInArray } from 'drizzle-orm';
+import { and, eq, inArray, isNotNull, lt, notInArray } from 'drizzle-orm';
 import { db } from '@/lib/db';
 import { organizations, subscriptions } from '@/lib/db/schema';
 import { logAuditEvent } from '@/lib/audit/audit-logger';
@@ -12,6 +12,7 @@ export const subscriptionService = {
         organizationId: subscriptions.organizationId,
         endDate: subscriptions.endDate,
       }).from(subscriptions).where(and(
+        isNotNull(subscriptions.endDate),
         lt(subscriptions.endDate, now),
         notInArray(subscriptions.status, ['suspended', 'expired']),
       ));

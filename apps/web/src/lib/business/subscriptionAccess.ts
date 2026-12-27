@@ -15,10 +15,10 @@ const CONTACT_LINE = `Écrivez-nous à ${CONTACT.email} ou sur WhatsApp au ${CON
 
 export function getAccessBlock(
   org: { status: string; name?: string },
-  subscription: { status: string; endDate: Date; plan?: { price: number } | null } | null,
+  subscription: { status: string; endDate: Date | null; plan?: { price: number } | null } | null,
   now = new Date()
 ): AccessBlock | null {
-  const expired = subscription !== null && subscription.endDate.getTime() < now.getTime();
+  const expired = subscription !== null && subscription.endDate !== null && subscription.endDate.getTime() < now.getTime();
   // Essai = statut « trial » ou forfait gratuit (la suspension différée remplace le statut « trial »).
   const isTrial = subscription?.status === 'trial' || subscription?.plan?.price === 0;
   if (expired && isTrial) {

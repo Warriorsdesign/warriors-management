@@ -62,7 +62,7 @@ export default function AdminOrganizationDetailPage() {
         plan: string;
         status: string;
         startDate: string;
-        endDate: string;
+        endDate: string | null;
         maxCenters: number;
         maxStudents: number;
       } | null;
@@ -337,7 +337,9 @@ export default function AdminOrganizationDetailPage() {
                 </div>
                 <div className="flex justify-between py-2 border-b border-border">
                   <span className="text-muted-foreground">Date d&apos;échéance :</span>
-                  <span className="text-foreground">{new Date(org.subscription.endDate).toLocaleDateString("fr-FR")}</span>
+                  <span className="text-foreground">
+                    {org.subscription.endDate ? new Date(org.subscription.endDate).toLocaleDateString("fr-FR") : "Sans échéance"}
+                  </span>
                 </div>
                 <div className="flex justify-between py-2">
                   <span className="text-muted-foreground">Limites autorisées :</span>
@@ -470,7 +472,9 @@ export default function AdminOrganizationDetailPage() {
                   Du {new Date(org.subscription.startDate).toLocaleDateString("fr-FR")}
                 </p>
                 <p className="text-xs font-semibold text-foreground">
-                  Au {new Date(org.subscription.endDate).toLocaleDateString("fr-FR")}
+                  {org.subscription.endDate
+                    ? `Au ${new Date(org.subscription.endDate).toLocaleDateString("fr-FR")}`
+                    : "Sans échéance"}
                 </p>
               </div>
 

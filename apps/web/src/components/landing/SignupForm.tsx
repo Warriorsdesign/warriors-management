@@ -13,7 +13,6 @@ interface RequestCodeResult {
 
 interface SignupResult {
   matricule: string;
-  trialEndsAt: string;
   redirectTo: string;
 }
 
@@ -119,12 +118,11 @@ export function SignupForm() {
   };
 
   if (result) {
-    const endsAt = new Date(result.trialEndsAt).toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric" });
     return (
       <div className="text-center">
         <CheckCircle2 className="w-12 h-12 text-[var(--lp-accent)] mx-auto" />
         <h2 className="mt-4 text-2xl font-bold text-foreground">Votre espace est prêt</h2>
-        <p className="mt-2 text-muted-foreground">Votre accès gratuit est actif jusqu’au {endsAt}.</p>
+        <p className="mt-2 text-muted-foreground">Votre espace est actif. Vous pouvez commencer dès maintenant.</p>
         <div className="mt-6 rounded-xl border-2 border-dashed border-foreground/30 bg-secondary/40 p-5">
           <p className="text-sm text-muted-foreground flex items-center justify-center gap-2"><IdCard className="w-4 h-4" /> Votre matricule de connexion</p>
           <p className="mt-1 text-3xl font-bold tracking-wider text-foreground" data-testid="signup-matricule">{result.matricule}</p>
