@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useMemo, useState } from "react";
 import { Plus, Edit2, Trash2 } from "lucide-react";
 import { Modal } from "@/components/ui/modal";
 import { TableSkeleton } from "@/components/ui/skeleton";
@@ -11,6 +11,10 @@ import type { CenterDTO } from "@/lib/api/types";
 import { cn } from "@/lib/utils";
 import { useUIStore } from "@/lib/store/useUIStore";
 import { Select } from "@/components/ui/select";
+import { FieldError } from "@/components/ui/field-feedback";
+import { fieldStateClass, useLiveValidation, validateRequired } from "@/lib/validation/liveField";
+
+const OPTIONAL_FIELDS = ["address"] as const;
 
 export default function CentersPage() {
   const { centers, isLoading } = useCenters();
@@ -25,8 +29,16 @@ export default function CentersPage() {
     address: "",
     status: "actif",
   });
-  const [errors, setErrors] = useState<Record<string, string>>({});
   const [isSubmitting, setIsSubmitting] = useState(false);
+
+  const formRules = useMemo(
+    () => ({
+      name: (v: string) => validateRequired(v, "Veuillez renseigner le nom du centre."),
+      address: () => "",
+    }),
+    []
+  );
+  const validation = useLiveValidation(formData, formRules, { optionalFields: OPTIONAL_FIELDS });
 
   const openAddModal = () => {
     setEditingCenter(null);
@@ -35,7 +47,7 @@ export default function CentersPage() {
       address: "",
       status: "actif",
     });
-    setErrors({});
+    validation.reset();
     setIsModalOpen(true);
   };
 
@@ -46,7 +58,7 @@ export default function CentersPage() {
       address: center.address || "",
       status: center.status,
     });
-    setErrors({});
+    validation.reset();
     setIsModalOpen(true);
   };
 
@@ -69,13 +81,7 @@ export default function CentersPage() {
   const handleFormSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
 
-    const newErrors: Record<string, string> = {};
-    if (!formData.name.trim()) newErrors.name = "Veuillez renseigner le nom du centre.";
-
-    if (Object.keys(newErrors).length > 0) {
-      setErrors(newErrors);
-      return;
-    }
+    if (!validation.validateAll()) return;
 
     setIsSubmitting(true);
     try {
@@ -180,7 +186,7 @@ export default function CentersPage() {
         onClose={() => !isSubmitting && setIsModalOpen(false)}
         title={editingCenter ? "Modifier le centre" : "Ajouter un centre"}
       >
-        <form onSubmit={handleFormSubmit} className="space-y-4 mt-4">
+        <form onSubmit={handleFormSubmit} className="space-y-4 mt-4" noValidate data-live-form="true">
           <div className="space-y-1.5">
             <label className="text-xs font-medium text-muted-foreground">Nom du centre</label>
             <input
@@ -188,17 +194,17 @@ export default function CentersPage() {
               value={formData.name}
               onChange={(e) => {
                 setFormData({ ...formData, name: e.target.value });
-                if (errors.name) setErrors({ ...errors, name: '' });
+                validation.markDirty("name");
               }}
+              {...validation.inputProps("name")}
               className={cn(
                 "w-full bg-background border rounded-md px-3 py-2 text-sm focus:outline-none focus:ring-1 transition-all",
-                errors.name ? "border-red-500 focus:ring-red-500/50 animate-shake" : "border-border focus:ring-primary"
+                fieldStateClass(validation.getState("name")),
+                validation.getState("name") === "invalid" && "animate-shake"
               )}
               placeholder="Ex: Campus Douala Akwa"
             />
-            {errors.name && (
-              <p className="text-xs text-red-500 mt-1 animate-fade-in">{errors.name}</p>
-            )}
+            <FieldError message={validation.getError("name")} />
           </div>
 
           <div className="space-y-1.5">
@@ -206,8 +212,15 @@ export default function CentersPage() {
             <input
               type="text"
               value={formData.address}
-              onChange={(e) => setFormData({ ...formData, address: e.target.value })}
-              className="w-full bg-background border border-border focus:ring-primary rounded-md px-3 py-2 text-sm focus:outline-none focus:ring-1 transition-all"
+              onChange={(e) => {
+                setFormData({ ...formData, address: e.target.value });
+                validation.markDirty("address");
+              }}
+              {...validation.inputProps("address")}
+              className={cn(
+                "w-full bg-background border rounded-md px-3 py-2 text-sm focus:outline-none focus:ring-1 transition-all",
+                fieldStateClass(validation.getState("address"))
+              )}
               placeholder="Ex: Akwa, Douala"
             />
           </div>

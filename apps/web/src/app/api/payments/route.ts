@@ -6,6 +6,7 @@ import { findOrgScopedOrThrow } from '@/lib/db/scoped';
 import { ApiError } from '@/lib/api/errors';
 import { createPaymentSchema } from '@/lib/validation/payments';
 import { assertPaymentFits, rebuildScheduleForStudent } from '@/lib/business/paymentSchedule';
+import { generateReceiptNumber } from '@/lib/business/receiptNumber';
 import { parseCenterIds } from '@/lib/api/centerFilter';
 import { payments, students, classGroups, users } from '@/lib/db/schema';
 import { and, eq, ilike, or, inArray, desc, count } from 'drizzle-orm';
@@ -19,7 +20,7 @@ export const GET = withApiRoute(async (_req, { tx, orgId, scope, searchParams })
 
   const filters = [eq(payments.organizationId, orgId)];
   if (studentId) filters.push(eq(payments.studentId, studentId));
-  if (search) filters.push(or(ilike(students.firstName, `%${search}%`), ilike(students.lastName, `%${search}%`), ilike(students.matricule, `%${search}%`))!);
+  if (search) filters.push(or(ilike(students.firstName, `%${search}%`), ilike(students.lastName, `%${search}%`), ilike(students.matricule, `%${search}%`), ilike(payments.receiptNumber, `%${search}%`))!);
   if (centerIds.length) filters.push(inArray(classGroups.centerId, centerIds));
   const where = and(...filters);
 
@@ -47,14 +48,18 @@ export const POST = withApiRoute(async (req, { tx, orgId, userId, scope }) => {
 
   await assertPaymentFits(tx, student.id, orgId, body.amount);
 
+  const paymentDate = body.date ? new Date(body.date) : new Date();
+  const receiptNumber = await generateReceiptNumber(tx, orgId, paymentDate);
+
   const [payment] = await tx.insert(payments).values({
       studentId: student.id,
       organizationId: orgId,
       amount: body.amount,
-      date: body.date ? new Date(body.date) : new Date(),
+      date: paymentDate,
       method: body.method,
       motif: body.motif,
       reference: body.reference,
+      receiptNumber,
       recordedById: userId,
   }).returning();
 

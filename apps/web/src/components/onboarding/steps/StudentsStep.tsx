@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useMemo, useState } from "react";
 import { FileSpreadsheet, GraduationCap, Info, Plus, UserPlus } from "lucide-react";
 import { useStudents, createStudent } from "@/lib/hooks/useStudents";
 import { useClasses } from "@/lib/hooks/useClasses";
@@ -14,6 +14,13 @@ import { Select } from "@/components/ui/select";
 import { DatePicker } from "@/components/ui/date-picker";
 import { ImportWizard } from "@/components/import/ImportWizard";
 import { cn } from "@/lib/utils";
+import {
+  useLiveValidation,
+  validateContact,
+  validateEmail,
+  validateNonNegativeNumber,
+  validateRequired,
+} from "@/lib/validation/liveField";
 import { CreatedList, Field, QuotaNote, StepHeader, inputClass, primaryButtonClass } from "../shared";
 
 const PAYMENT_METHODS: PaymentMethod[] = ["Espèces", "Mobile Money", "Virement", "Chèque"];
@@ -29,6 +36,8 @@ const EMPTY = {
   installmentsCount: "", installmentInterval: "1_mois" as IntervalType,
 };
 
+const OPTIONAL_FIELDS = ["email", "registrationFee", "installmentsCount"] as const;
+
 type Mode = "import" | "manual";
 
 export function StudentsStep({ limits, studentCount }: { limits: OnboardingStateDTO["limits"]; studentCount: number }) {
@@ -38,7 +47,6 @@ export function StudentsStep({ limits, studentCount }: { limits: OnboardingState
   const { formations } = useFormations();
   const [mode, setMode] = useState<Mode>("import");
   const [form, setForm] = useState(EMPTY);
-  const [errors, setErrors] = useState<Record<string, string>>({});
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   // Cascade centre -> formation -> classe (comme le formulaire d'inscription des étudiants) :
@@ -51,28 +59,48 @@ export function StudentsStep({ limits, studentCount }: { limits: OnboardingState
     : [];
   const selectedFormation = formations.find((f) => f.id === form.formationId);
 
-  const update = (patch: Partial<typeof EMPTY>) => {
+  const values = useMemo(() => ({ ...form, centerId }), [form, centerId]);
+  const maxFee = selectedFormation?.totalCost;
+  const rules = useMemo(
+    () => ({
+      lastName: (v: string) => validateRequired(v, "Le nom est requis."),
+      firstName: (v: string) => validateRequired(v, "Le prénom est requis."),
+      contact: (v: string) => validateContact(v),
+      email: (v: string) => validateEmail(v, { required: false, invalidMessage: "Email invalide." }),
+      centerId: (v: string) => validateRequired(v, "Le centre est requis."),
+      formationId: (v: string) => validateRequired(v, "La formation est requise."),
+      classId: (v: string) => validateRequired(v, "La classe est requise."),
+      enrollmentDate: (v: Date | undefined) => (v ? "" : "La date d'inscription est requise."),
+      registrationFee: (v: string) =>
+        validateNonNegativeNumber(v, {
+          required: false,
+          max: maxFee,
+          invalidMessage: "Montant invalide.",
+          maxMessage: "Supérieur au coût de la formation.",
+        }),
+      installmentsCount: (v: string) =>
+        validateNonNegativeNumber(v, { required: false, integer: true, invalidMessage: "Nombre invalide." }),
+    }),
+    [maxFee]
+  );
+  const validation = useLiveValidation(values, rules, { optionalFields: OPTIONAL_FIELDS });
+
+  const update = (patch: Partial<typeof EMPTY>, changed = false) => {
     setForm((f) => ({ ...f, ...patch }));
-    setErrors({});
+    for (const key of Object.keys(patch) as (keyof typeof EMPTY)[]) {
+      if (key in rules) {
+        const k = key as keyof typeof values;
+        if (changed) validation.markChanged(k);
+        else validation.markDirty(k);
+      }
+    }
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    const next: Record<string, string> = {};
+    if (!validation.validateAll()) return;
     const registrationFee = form.registrationFee ? Number(form.registrationFee) : 0;
     const installmentsCount = form.installmentsCount ? parseInt(form.installmentsCount, 10) : 0;
-    if (!form.lastName.trim()) next.lastName = "Le nom est requis.";
-    if (!form.firstName.trim()) next.firstName = "Le prénom est requis.";
-    if (!form.contact.trim()) next.contact = "Le contact est requis.";
-    if (form.email.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email.trim())) next.email = "Email invalide.";
-    if (!centerId) next.centerId = "Le centre est requis.";
-    if (!form.formationId) next.formationId = "La formation est requise.";
-    if (!form.classId) next.classId = "La classe est requise.";
-    if (!form.enrollmentDate) next.enrollmentDate = "La date d'inscription est requise.";
-    if (Number.isNaN(registrationFee) || registrationFee < 0) next.registrationFee = "Montant invalide.";
-    if (selectedFormation && registrationFee > selectedFormation.totalCost) next.registrationFee = "Supérieur au coût de la formation.";
-    if (Number.isNaN(installmentsCount) || installmentsCount < 0) next.installmentsCount = "Nombre invalide.";
-    if (Object.keys(next).length) return setErrors(next);
 
     setIsSubmitting(true);
     try {
@@ -92,6 +120,7 @@ export function StudentsStep({ limits, studentCount }: { limits: OnboardingState
       });
       await revalidateResource("/api/onboarding");
       setForm({ ...EMPTY, centerId: form.centerId, formationId: form.formationId, classId: form.classId });
+      validation.reset();
       useUIStore.getState().showToast("L'étudiant a été inscrit avec succès.", "success");
     } catch (err) {
       useUIStore.getState().showToast(err instanceof ApiClientError ? err.message : "Une erreur est survenue.", "error");
@@ -119,7 +148,7 @@ export function StudentsStep({ limits, studentCount }: { limits: OnboardingState
             onClick={() => setMode(option.key)}
             className={cn(
               "flex items-start gap-3 text-left rounded-xl border p-4 transition-all",
-              mode === option.key ? "border-primary bg-primary/5 ring-1 ring-primary" : "border-border bg-card hover:border-primary/50 hover:shadow-md"
+              mode === option.key ? "border-primary bg-primary-soft ring-1 ring-primary" : "border-border bg-card hover:border-primary hover:shadow-md"
             )}
           >
             <option.icon className={cn("w-5 h-5 mt-0.5 shrink-0", mode === option.key ? "text-primary" : "text-muted-foreground")} />
@@ -143,50 +172,56 @@ export function StudentsStep({ limits, studentCount }: { limits: OnboardingState
         </div>
       )}
 
-      <div className="grid grid-cols-1 lg:grid-cols-5 gap-6 items-start">
-        <div className="lg:col-span-3 rounded-xl border border-border bg-card p-5">
+      <div className="grid grid-cols-1 xl:grid-cols-5 gap-6 items-start">
+        <div className="xl:col-span-3 rounded-xl border border-border bg-card p-5">
           {mode === "import" ? (
             <ImportWizard types={["students", "classes", "formations"]} defaultType={classes.length === 0 ? "formations" : "students"} />
           ) : (
-            <form onSubmit={handleSubmit} className="space-y-4">
+            <form onSubmit={handleSubmit} className="space-y-4" noValidate data-live-form="true">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <Field label="Nom" error={errors.lastName}>
-                  <input type="text" value={form.lastName} onChange={(e) => update({ lastName: e.target.value })} className={inputClass(!!errors.lastName)} placeholder="Ex : Mbarga" />
+                <Field label="Nom" error={validation.getError("lastName")}>
+                  <input type="text" value={form.lastName} onChange={(e) => update({ lastName: e.target.value })} {...validation.inputProps("lastName")} className={inputClass(validation.getState("lastName"))} placeholder="Ex : Mbarga" />
                 </Field>
-                <Field label="Prénom" error={errors.firstName}>
-                  <input type="text" value={form.firstName} onChange={(e) => update({ firstName: e.target.value })} className={inputClass(!!errors.firstName)} placeholder="Ex : Jean-Paul" />
+                <Field label="Prénom" error={validation.getError("firstName")}>
+                  <input type="text" value={form.firstName} onChange={(e) => update({ firstName: e.target.value })} {...validation.inputProps("firstName")} className={inputClass(validation.getState("firstName"))} placeholder="Ex : Jean-Paul" />
                 </Field>
                 <Field label="Genre">
-                  <Select value={form.gender} onChange={(v) => update({ gender: v as Gender })} options={[{ label: "Masculin", value: "Male" }, { label: "Féminin", value: "Female" }]} />
+                  <Select value={form.gender} onChange={(v) => update({ gender: v as Gender }, true)} options={[{ label: "Masculin", value: "Male" }, { label: "Féminin", value: "Female" }]} />
                 </Field>
-                <Field label="Contact" error={errors.contact}>
-                  <input type="tel" value={form.contact} onChange={(e) => update({ contact: e.target.value })} className={inputClass(!!errors.contact)} placeholder="Ex : 699 11 22 33" />
+                <Field label="Contact" error={validation.getError("contact")}>
+                  <input type="tel" value={form.contact} onChange={(e) => update({ contact: e.target.value })} {...validation.inputProps("contact")} className={inputClass(validation.getState("contact"))} placeholder="Ex : 699 11 22 33" />
                 </Field>
-                <Field label="Email (optionnel)" error={errors.email} className="sm:col-span-2">
-                  <input type="email" value={form.email} onChange={(e) => update({ email: e.target.value })} className={inputClass(!!errors.email)} placeholder="Ex : jp.mbarga@gmail.com" />
+                <Field label="Email (optionnel)" error={validation.getError("email")} className="sm:col-span-2">
+                  <input type="email" value={form.email} onChange={(e) => update({ email: e.target.value })} {...validation.inputProps("email")} className={inputClass(validation.getState("email"))} placeholder="Ex : jp.mbarga@gmail.com" />
                 </Field>
-                <Field label="Centre" error={errors.centerId}>
+                <Field label="Centre" error={validation.getError("centerId")}>
                   <Select
                     value={centerId}
-                    onChange={(v) => update({ centerId: v, formationId: "", classId: "", currentLevel: "" })}
+                    onChange={(v) => update({ centerId: v, formationId: "", classId: "", currentLevel: "" }, true)}
+                    onBlur={() => validation.markTouched("centerId")}
+                    validationState={validation.getState("centerId")}
                     placeholder="Sélectionner un centre"
                     options={centers.map((c) => ({ label: c.name, value: c.id }))}
                   />
                 </Field>
-                <Field label="Formation" error={errors.formationId}>
+                <Field label="Formation" error={validation.getError("formationId")}>
                   <Select
                     value={form.formationId}
-                    onChange={(v) => update({ formationId: v, classId: "", currentLevel: "" })}
+                    onChange={(v) => update({ formationId: v, classId: "", currentLevel: "" }, true)}
+                    onBlur={() => validation.markTouched("formationId")}
+                    validationState={validation.getState("formationId")}
                     placeholder={!centerId ? "Choisissez d'abord un centre" : centerFormations.length ? "Sélectionner une formation" : "Aucune formation dans ce centre"}
                     disabled={!centerId}
                     isSearchable
                     options={centerFormations.map((f) => ({ label: f.name, value: f.id }))}
                   />
                 </Field>
-                <Field label="Classe" error={errors.classId}>
+                <Field label="Classe" error={validation.getError("classId")}>
                   <Select
                     value={form.classId}
-                    onChange={(v) => update({ classId: v })}
+                    onChange={(v) => update({ classId: v }, true)}
+                    onBlur={() => validation.markTouched("classId")}
+                    validationState={validation.getState("classId")}
                     placeholder={!form.formationId ? "Choisissez d'abord une formation" : formationClasses.length ? "Sélectionner une classe" : "Aucune classe ouverte pour cette formation"}
                     disabled={!form.formationId}
                     isSearchable
@@ -195,20 +230,20 @@ export function StudentsStep({ limits, studentCount }: { limits: OnboardingState
                 </Field>
                 {selectedFormation?.hasLevels && (
                   <Field label="Niveau initial">
-                    <Select value={form.currentLevel} onChange={(v) => update({ currentLevel: v })} placeholder="Sélectionner un niveau" options={selectedFormation.levels.map((l) => ({ label: l.name, value: l.id }))} />
+                    <Select value={form.currentLevel} onChange={(v) => update({ currentLevel: v }, true)} placeholder="Sélectionner un niveau" options={selectedFormation.levels.map((l) => ({ label: l.name, value: l.id }))} />
                   </Field>
                 )}
-                <Field label="Date d'inscription" error={errors.enrollmentDate}>
-                  <DatePicker value={form.enrollmentDate} onChange={(d) => update({ enrollmentDate: d })} />
+                <Field label="Date d'inscription" error={validation.getError("enrollmentDate")}>
+                  <DatePicker value={form.enrollmentDate} onChange={(d) => update({ enrollmentDate: d }, true)} validationState={validation.getState("enrollmentDate")} />
                 </Field>
-                <Field label="Frais d'inscription payés (FCFA)" error={errors.registrationFee}>
-                  <input type="number" min={0} value={form.registrationFee} onChange={(e) => update({ registrationFee: e.target.value })} className={inputClass(!!errors.registrationFee)} placeholder="0" />
+                <Field label="Frais d'inscription payés (FCFA)" error={validation.getError("registrationFee")}>
+                  <input type="number" min={0} value={form.registrationFee} onChange={(e) => update({ registrationFee: e.target.value })} {...validation.inputProps("registrationFee")} className={inputClass(validation.getState("registrationFee"))} placeholder="0" />
                 </Field>
                 <Field label="Mode de paiement">
-                  <Select value={form.paymentMethod} onChange={(v) => update({ paymentMethod: v as PaymentMethod })} options={PAYMENT_METHODS.map((m) => ({ label: m, value: m }))} />
+                  <Select value={form.paymentMethod} onChange={(v) => update({ paymentMethod: v as PaymentMethod }, true)} options={PAYMENT_METHODS.map((m) => ({ label: m, value: m }))} />
                 </Field>
-                <Field label="Nombre d'échéances" error={errors.installmentsCount}>
-                  <input type="number" min={0} value={form.installmentsCount} onChange={(e) => update({ installmentsCount: e.target.value })} className={inputClass(!!errors.installmentsCount)} placeholder="0" />
+                <Field label="Nombre d'échéances" error={validation.getError("installmentsCount")}>
+                  <input type="number" min={0} value={form.installmentsCount} onChange={(e) => update({ installmentsCount: e.target.value })} {...validation.inputProps("installmentsCount")} className={inputClass(validation.getState("installmentsCount"))} placeholder="0" />
                 </Field>
                 <Field label="Intervalle des échéances">
                   <Select value={form.installmentInterval} onChange={(v) => update({ installmentInterval: v as IntervalType })} options={INTERVALS} />
@@ -222,7 +257,7 @@ export function StudentsStep({ limits, studentCount }: { limits: OnboardingState
             </form>
           )}
         </div>
-        <div className="lg:col-span-2">
+        <div className="xl:col-span-2">
           <CreatedList
             title={`Étudiants inscrits${meta && meta.total > students.length ? ` (${students.length} derniers)` : ""}`}
             isLoading={isLoading}

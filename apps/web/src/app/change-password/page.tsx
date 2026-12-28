@@ -1,13 +1,15 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { CheckCircle2, Circle, KeyRound, Loader2, Lock, LogOut } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { PasswordInput } from "@/components/ui/password-input";
+import { FieldError } from "@/components/ui/field-feedback";
 import { apiFetch, ApiClientError } from "@/lib/api/client";
 import { useSession } from "@/lib/hooks/useSession";
 import { cn } from "@/lib/utils";
+import { useLiveValidation, validateRequired } from "@/lib/validation/liveField";
 
 const MIN_LENGTH = 8;
 
@@ -24,6 +26,30 @@ export default function ChangePasswordPage() {
   const [error, setError] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
 
+  const formValues = useMemo(
+    () => ({ currentPassword, newPassword, confirmPassword }),
+    [currentPassword, newPassword, confirmPassword]
+  );
+  const formRules = useMemo(
+    () => ({
+      currentPassword: (v: string) =>
+        validateRequired(v, "Veuillez saisir votre mot de passe provisoire."),
+      newPassword: (v: string, all: typeof formValues) => {
+        if (!v) return "Veuillez saisir un nouveau mot de passe.";
+        if (v.length < MIN_LENGTH) return `Au moins ${MIN_LENGTH} caractères requis.`;
+        if (v === all.currentPassword) return "Doit être différent du mot de passe provisoire.";
+        return "";
+      },
+      confirmPassword: (v: string, all: typeof formValues) => {
+        if (!v) return "Veuillez confirmer le nouveau mot de passe.";
+        if (v !== all.newPassword) return "Les deux saisies ne sont pas identiques.";
+        return "";
+      },
+    }),
+    []
+  );
+  const validation = useLiveValidation(formValues, formRules);
+
   const rules = [
     { ok: newPassword.length >= MIN_LENGTH, label: `Au moins ${MIN_LENGTH} caractères` },
     { ok: newPassword.length > 0 && newPassword !== currentPassword, label: "Différent du mot de passe provisoire" },
@@ -33,7 +59,7 @@ export default function ChangePasswordPage() {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!canSubmit) return;
+    if (!validation.validateAll() || !canSubmit) return;
     setIsSubmitting(true);
     setError("");
     try {
@@ -56,11 +82,11 @@ export default function ChangePasswordPage() {
 
   return (
     <div className="min-h-screen bg-[#F4F4F4] flex flex-col items-center justify-center p-4 overflow-hidden relative">
-      <div className="absolute top-[-10%] left-[-10%] w-[40%] h-[40%] bg-primary/10 rounded-full blur-3xl pointer-events-none" />
+      <div className="absolute top-[-10%] left-[-10%] w-[40%] h-[40%] bg-primary-soft rounded-full blur-3xl pointer-events-none" />
       <div className="absolute bottom-[-10%] right-[-10%] w-[40%] h-[40%] bg-primary-soft rounded-full blur-3xl pointer-events-none" />
 
       <div className="mb-8 text-center z-10">
-        <div className="w-16 h-16 bg-primary text-primary-foreground rounded-2xl flex items-center justify-center mx-auto mb-4 shadow-lg shadow-primary/20">
+        <div className="w-16 h-16 bg-primary text-primary-foreground rounded-2xl flex items-center justify-center mx-auto mb-4 shadow-lg">
           <KeyRound className="w-8 h-8" />
         </div>
         <h1 className="text-3xl font-bold tracking-tight text-foreground">Choisissez votre mot de passe</h1>
@@ -70,8 +96,8 @@ export default function ChangePasswordPage() {
         </p>
       </div>
 
-      <Card className="w-full max-w-md p-8 bg-background/80 backdrop-blur-md border border-border/50 shadow-xl z-10">
-        <form onSubmit={handleSubmit} className="space-y-5">
+      <Card className="w-full max-w-md p-8 bg-card border border-border shadow-xl z-10">
+        <form onSubmit={handleSubmit} className="space-y-5" noValidate data-live-form="true">
           {error && (
             <div className="p-3 text-sm text-red-600 bg-red-50 border border-red-100 rounded-md animate-fade-in">{error}</div>
           )}
@@ -82,11 +108,17 @@ export default function ChangePasswordPage() {
               autoComplete="current-password"
               autoFocus
               value={currentPassword}
-              onChange={(e) => setCurrentPassword(e.target.value)}
+              onChange={(e) => {
+                setCurrentPassword(e.target.value);
+                validation.markDirty("currentPassword");
+              }}
+              onBlur={() => validation.markTouched("currentPassword")}
+              validationState={validation.getState("currentPassword")}
               leftIcon={<Lock className="w-4 h-4" />}
               placeholder="••••••••"
-              className="py-2 focus:ring-2 focus:ring-primary/20 focus:border-primary"
+              className="py-2"
             />
+            <FieldError message={validation.getError("currentPassword")} />
           </div>
 
           <div className="space-y-1.5">
@@ -94,11 +126,17 @@ export default function ChangePasswordPage() {
             <PasswordInput
               autoComplete="new-password"
               value={newPassword}
-              onChange={(e) => setNewPassword(e.target.value)}
+              onChange={(e) => {
+                setNewPassword(e.target.value);
+                validation.markDirty("newPassword");
+              }}
+              onBlur={() => validation.markTouched("newPassword")}
+              validationState={validation.getState("newPassword")}
               leftIcon={<Lock className="w-4 h-4" />}
               placeholder="••••••••"
-              className="py-2 focus:ring-2 focus:ring-primary/20 focus:border-primary"
+              className="py-2"
             />
+            <FieldError message={validation.getError("newPassword")} />
           </div>
 
           <div className="space-y-1.5">
@@ -106,11 +144,17 @@ export default function ChangePasswordPage() {
             <PasswordInput
               autoComplete="new-password"
               value={confirmPassword}
-              onChange={(e) => setConfirmPassword(e.target.value)}
+              onChange={(e) => {
+                setConfirmPassword(e.target.value);
+                validation.markDirty("confirmPassword");
+              }}
+              onBlur={() => validation.markTouched("confirmPassword")}
+              validationState={validation.getState("confirmPassword")}
               leftIcon={<Lock className="w-4 h-4" />}
               placeholder="••••••••"
-              className="py-2 focus:ring-2 focus:ring-primary/20 focus:border-primary"
+              className="py-2"
             />
+            <FieldError message={validation.getError("confirmPassword")} />
           </div>
 
           <ul className="space-y-1.5">
@@ -125,7 +169,7 @@ export default function ChangePasswordPage() {
           <button
             type="submit"
             disabled={!canSubmit || isSubmitting}
-            className="w-full py-2.5 bg-primary text-primary-foreground text-sm font-medium rounded-md hover:bg-primary/90 focus:outline-none focus:ring-2 focus:ring-primary/20 disabled:opacity-60 disabled:pointer-events-none transition-all flex items-center justify-center gap-2 shadow-md hover:shadow-lg"
+            className="w-full py-2.5 bg-primary text-primary-foreground text-sm font-medium rounded-md hover:opacity-90 focus:outline-none focus:ring-1 focus:ring-primary disabled:opacity-60 disabled:pointer-events-none transition-all flex items-center justify-center gap-2 shadow-md hover:shadow-lg"
           >
             {isSubmitting ? <><Loader2 className="w-4 h-4 animate-spin" /> Enregistrement...</> : "Enregistrer et continuer"}
           </button>

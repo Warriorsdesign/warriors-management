@@ -1,11 +1,12 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useMemo, useState } from "react";
 import { Plus, MoreHorizontal, Edit, Trash2, Search, X, ChevronLeft, ChevronRight } from "lucide-react";
-import { formatCurrency } from "@/lib/utils";
+import { cn, formatCurrency } from "@/lib/utils";
 import { Modal } from "@/components/ui/modal";
 import { Select } from "@/components/ui/select";
 import { DatePicker } from "@/components/ui/date-picker";
+import { FieldError } from "@/components/ui/field-feedback";
 import { TableSkeleton } from "@/components/ui/skeleton";
 import { usePayments, createPayment, updatePayment, deletePayment } from "@/lib/hooks/usePayments";
 import { useStudents } from "@/lib/hooks/useStudents";
@@ -13,8 +14,16 @@ import { useCan } from "@/lib/hooks/useSession";
 import { useDebouncedValue } from "@/lib/hooks/useDebouncedValue";
 import { ApiClientError } from "@/lib/api/client";
 import { useUIStore } from "@/lib/store/useUIStore";
+import {
+  fieldStateClass,
+  useLiveValidation,
+  validatePositiveNumber,
+  validateRequired,
+} from "@/lib/validation/liveField";
 import type { PaymentDTO } from "@/lib/api/types";
 import type { PaymentMethod } from "@/lib/types/enums";
+
+const OPTIONAL_FIELDS = ["reference"] as const;
 
 export default function PaymentsPage() {
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -43,6 +52,21 @@ export default function PaymentsPage() {
     reference: "",
   });
 
+  const formRules = useMemo(
+    () => ({
+      studentId: (v: string) => (editingPayment ? "" : validateRequired(v, "Veuillez sélectionner un étudiant.")),
+      amount: (v: string) =>
+        validatePositiveNumber(v, {
+          requiredMessage: "Veuillez saisir le montant.",
+          invalidMessage: "Montant invalide (doit être > 0).",
+        }),
+      date: (v: string) => validateRequired(v, "La date est requise."),
+      reference: () => "",
+    }),
+    [editingPayment]
+  );
+  const validation = useLiveValidation(formData, formRules, { optionalFields: OPTIONAL_FIELDS });
+
   React.useEffect(() => {
     const handleClickOutside = (e: MouseEvent) => {
       if ((e.target as Element).closest('.action-dropdown-container')) return;
@@ -61,6 +85,7 @@ export default function PaymentsPage() {
       date: new Date().toISOString().split('T')[0],
       reference: "",
     });
+    validation.reset();
     setIsModalOpen(true);
   };
 
@@ -73,11 +98,13 @@ export default function PaymentsPage() {
       date: p.date.split('T')[0],
       reference: p.reference || "",
     });
+    validation.reset();
     setIsModalOpen(true);
   };
 
   const handleFormSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!validation.validateAll()) return;
     setIsSubmitting(true);
     try {
       if (editingPayment) {
@@ -156,7 +183,7 @@ export default function PaymentsPage() {
           <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
           <input
             type="text"
-            placeholder="Rechercher un paiement (étudiant)..."
+            placeholder="Rechercher un paiement (étudiant, N° reçu)..."
             value={searchQuery}
             onChange={(e) => { setSearchQuery(e.target.value); setPage(1); }}
             className="w-full pl-9 pr-10 py-2 text-sm bg-background border border-border rounded-md focus:outline-none focus:ring-1 focus:ring-primary transition-all duration-300 hover:shadow-md hover:border-primary/50 focus:shadow-md"
@@ -186,7 +213,7 @@ export default function PaymentsPage() {
                   <th className="px-6 py-3 font-medium">Date</th>
                   <th className="px-6 py-3 font-medium">Étudiant</th>
                   <th className="px-6 py-3 font-medium">Méthode</th>
-                  <th className="px-6 py-3 font-medium">Référence</th>
+                  <th className="px-6 py-3 font-medium">N° Reçu</th>
                   <th className="px-6 py-3 font-medium">Enregistré par</th>
                   <th className="px-6 py-3 font-medium text-right">Montant</th>
                   {canWrite && <th className="px-6 py-3 font-medium w-16"></th>}
@@ -200,7 +227,9 @@ export default function PaymentsPage() {
                       {p.student ? `${p.student.firstName} ${p.student.lastName}` : 'Inconnu'}
                     </td>
                     <td className="px-6 py-4 capitalize text-muted-foreground">{p.method?.replace('_', ' ')}</td>
-                    <td className="px-6 py-4 text-muted-foreground">{p.reference || '-'}</td>
+                    <td className="px-6 py-4 font-medium text-foreground whitespace-nowrap tabular-nums">
+                      {p.receiptNumber || `RC-${String(new Date(p.date).getFullYear()).slice(-2)}-${p.id.slice(-4).toUpperCase()}`}
+                    </td>
                     <td className="px-6 py-4 text-muted-foreground">
                       {p.recordedBy ? `${p.recordedBy.firstName} ${p.recordedBy.lastName}` : '-'}
                     </td>
@@ -279,18 +308,24 @@ export default function PaymentsPage() {
         title={editingPayment ? "Modifier le paiement" : "Enregistrer un paiement"}
         contentClassName="overflow-visible"
       >
-        <form onSubmit={handleFormSubmit} className="space-y-4 pt-2">
+        <form onSubmit={handleFormSubmit} className="space-y-4 pt-2" noValidate data-live-form="true">
 
           <div className="space-y-2 relative z-50">
             <label className="text-sm font-medium">Étudiant</label>
             <Select
               options={studentOptions}
               value={formData.studentId}
-              onChange={(val) => setFormData({ ...formData, studentId: val })}
+              onChange={(val) => {
+                setFormData({ ...formData, studentId: val });
+                validation.markChanged("studentId");
+              }}
+              onBlur={() => validation.markTouched("studentId")}
+              validationState={editingPayment ? "idle" : validation.getState("studentId")}
               placeholder="Sélectionner un étudiant"
               isSearchable={true}
               disabled={!!editingPayment}
             />
+            <FieldError message={validation.getError("studentId")} />
           </div>
 
           <div className="space-y-2">
@@ -298,11 +333,20 @@ export default function PaymentsPage() {
             <input
               type="number"
               value={formData.amount}
-              onChange={e => setFormData({ ...formData, amount: e.target.value })}
+              onChange={e => {
+                setFormData({ ...formData, amount: e.target.value });
+                validation.markDirty("amount");
+              }}
+              {...validation.inputProps("amount")}
               required
-              min="0"
-              className="w-full p-2 border border-border rounded-md bg-background focus:outline-none focus:ring-2 focus:ring-primary/50 transition-all text-sm"
+              min="1"
+              className={cn(
+                "w-full p-2 border rounded-md bg-background focus:outline-none focus:ring-1 transition-all text-sm",
+                fieldStateClass(validation.getState("amount")),
+                validation.getState("amount") === "invalid" && "animate-shake"
+              )}
             />
+            <FieldError message={validation.getError("amount")} />
           </div>
 
           <div className="grid grid-cols-2 gap-4 relative z-40">
@@ -319,8 +363,14 @@ export default function PaymentsPage() {
               <label className="text-sm font-medium">Date</label>
               <DatePicker
                 value={formData.date ? new Date(formData.date) : undefined}
-                onChange={(d) => setFormData({ ...formData, date: d ? d.toISOString().split('T')[0] : "" })}
+                onChange={(d) => {
+                  setFormData({ ...formData, date: d ? d.toISOString().split('T')[0] : "" });
+                  validation.markChanged("date");
+                }}
+                onBlur={() => validation.markTouched("date")}
+                validationState={validation.getState("date")}
               />
+              <FieldError message={validation.getError("date")} />
             </div>
           </div>
 
@@ -329,8 +379,15 @@ export default function PaymentsPage() {
             <input
               type="text"
               value={formData.reference}
-              onChange={e => setFormData({ ...formData, reference: e.target.value })}
-              className="w-full p-2 border border-border rounded-md bg-background focus:outline-none focus:ring-2 focus:ring-primary/50 transition-all text-sm"
+              onChange={e => {
+                setFormData({ ...formData, reference: e.target.value });
+                validation.markDirty("reference");
+              }}
+              {...validation.inputProps("reference")}
+              className={cn(
+                "w-full p-2 border rounded-md bg-background focus:outline-none focus:ring-1 transition-all text-sm",
+                fieldStateClass(validation.getState("reference"))
+              )}
               placeholder="Ex: Ref chèque ou transaction mobile"
             />
           </div>

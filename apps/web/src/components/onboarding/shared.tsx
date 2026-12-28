@@ -4,17 +4,22 @@ import React from "react";
 import { CheckCircle2 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { CONTACT } from "@/lib/config/contact";
+import { fieldStateClass, type FieldValidationState } from "@/lib/validation/liveField";
+import { FieldError } from "@/components/ui/field-feedback";
 
 /** Classes des champs texte, identiques à celles des formulaires existants (ex : app/centers/page.tsx). */
-export function inputClass(hasError?: boolean) {
+export function inputClass(state?: boolean | FieldValidationState) {
+  const normalized: FieldValidationState =
+    typeof state === "boolean" ? (state ? "invalid" : "idle") : (state ?? "idle");
   return cn(
     "w-full bg-background border rounded-md px-3 py-2 text-sm focus:outline-none focus:ring-1 transition-all",
-    hasError ? "border-red-500 focus:ring-red-500/50 animate-shake" : "border-border focus:ring-primary"
+    fieldStateClass(normalized),
+    normalized === "invalid" && "animate-shake"
   );
 }
 
 export const primaryButtonClass =
-  "inline-flex items-center justify-center gap-2 px-4 py-2 bg-primary text-primary-foreground text-sm font-medium rounded-md hover:bg-primary/90 transition-colors shadow-sm disabled:opacity-50";
+  "inline-flex items-center justify-center gap-2 px-4 py-2 bg-primary text-primary-foreground text-sm font-medium rounded-md hover:opacity-90 transition-opacity shadow-sm disabled:opacity-50";
 
 export const secondaryButtonClass =
   "inline-flex items-center justify-center gap-2 px-4 py-2 text-sm font-medium border border-border rounded-md hover:bg-secondary transition-colors disabled:opacity-50";
@@ -24,7 +29,7 @@ export function Field({ label, error, children, className }: { label: string; er
     <div className={cn("space-y-1.5", className)}>
       <label className="text-xs font-medium text-muted-foreground">{label}</label>
       {children}
-      {error && <p className="text-xs text-red-500 mt-1 animate-fade-in">{error}</p>}
+      <FieldError message={error} />
     </div>
   );
 }

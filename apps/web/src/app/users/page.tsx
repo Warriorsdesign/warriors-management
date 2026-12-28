@@ -1,7 +1,7 @@
 'use client';
 
 import Image from 'next/image';
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { Card } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Search, Plus, Edit2, Trash2, X, Mail, MoreHorizontal, User as UserIcon, Copy, ShieldAlert, KeyRound } from 'lucide-react';
@@ -13,9 +13,16 @@ import type { UserDTO } from '@/lib/api/types';
 import { useRoles } from '@/lib/hooks/useRoles';
 import { Modal } from '@/components/ui/modal';
 import { Select } from '@/components/ui/select';
+import { FieldError } from '@/components/ui/field-feedback';
 import { CardGridItemSkeleton } from '@/components/ui/skeleton';
 import { cn } from '@/lib/utils';
 import { useUIStore } from '@/lib/store/useUIStore';
+import {
+  fieldStateClass,
+  useLiveValidation,
+  validateEmail,
+  validateRequired,
+} from '@/lib/validation/liveField';
 
 const roleColors: Record<string, string> = {
   "ADMIN": "bg-cyan-50 text-cyan-600",
@@ -46,7 +53,6 @@ export default function UsersPage() {
   const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
   const [editingUser, setEditingUser] = useState<UserDTO | null>(null);
   const [openDropdownId, setOpenDropdownId] = useState<string | null>(null);
-  const [errors, setErrors] = useState<Record<string, string>>({});
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [newUserInfo, setNewUserInfo] = useState<{ matricule: string; password: string; name?: string; isReset?: boolean } | null>(null);
 
@@ -77,6 +83,20 @@ export default function UsersPage() {
     centerIds: [],
   });
 
+  const formRules = useMemo(
+    () => ({
+      firstName: (v: string) => validateRequired(v, "Veuillez renseigner ce champ."),
+      lastName: (v: string) => validateRequired(v, "Veuillez renseigner ce champ."),
+      email: (v: string) =>
+        validateEmail(v, {
+          requiredMessage: "Veuillez renseigner ce champ.",
+          invalidMessage: "Adresse e-mail invalide.",
+        }),
+    }),
+    []
+  );
+  const validation = useLiveValidation(formData, formRules);
+
   const openAddModal = () => {
     setEditingUser(null);
     setFormData({
@@ -88,7 +108,7 @@ export default function UsersPage() {
       status: 'actif',
       centerIds: [],
     });
-    setErrors({});
+    validation.reset();
     setIsModalOpen(true);
   };
 
@@ -103,7 +123,7 @@ export default function UsersPage() {
       status: user.status,
       centerIds: user.centers.map(c => c.id),
     });
-    setErrors({});
+    validation.reset();
     setIsModalOpen(true);
   };
 
@@ -120,15 +140,7 @@ export default function UsersPage() {
   const handleFormSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
 
-    const newErrors: Record<string, string> = {};
-    if (!formData.firstName.trim()) newErrors.firstName = "Veuillez renseigner ce champ.";
-    if (!formData.lastName.trim()) newErrors.lastName = "Veuillez renseigner ce champ.";
-    if (!formData.email.trim()) newErrors.email = "Veuillez renseigner ce champ.";
-
-    if (Object.keys(newErrors).length > 0) {
-      setErrors(newErrors);
-      return;
-    }
+    if (!validation.validateAll()) return;
 
     setIsSubmitting(true);
     try {
@@ -401,7 +413,7 @@ export default function UsersPage() {
         onClose={() => !isSubmitting && setIsModalOpen(false)}
         title={editingUser ? "Modifier l'utilisateur" : "Nouvel utilisateur"}
       >
-        <form onSubmit={handleFormSubmit} className="space-y-4 mt-4">
+        <form onSubmit={handleFormSubmit} className="space-y-4 mt-4" noValidate data-live-form="true">
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             {editingUser && (
               <div className="space-y-1.5 sm:col-span-2">
@@ -422,16 +434,16 @@ export default function UsersPage() {
                 value={formData.firstName}
                 onChange={(e) => {
                   setFormData({ ...formData, firstName: e.target.value });
-                  if (errors.firstName) setErrors({ ...errors, firstName: '' });
+                  validation.markDirty("firstName");
                 }}
+                {...validation.inputProps("firstName")}
                 className={cn(
                   "w-full bg-background border rounded-md px-3 py-2 text-sm focus:outline-none focus:ring-1 transition-all",
-                  errors.firstName ? "border-red-500 focus:ring-red-500/50 animate-shake" : "border-border focus:ring-primary"
+                  fieldStateClass(validation.getState("firstName")),
+                  validation.getState("firstName") === "invalid" && "animate-shake"
                 )}
               />
-              {errors.firstName && (
-                <p className="text-xs text-red-500 mt-1 animate-fade-in">{errors.firstName}</p>
-              )}
+              <FieldError message={validation.getError("firstName")} />
             </div>
 
             <div className="space-y-1.5">
@@ -441,16 +453,16 @@ export default function UsersPage() {
                 value={formData.lastName}
                 onChange={(e) => {
                   setFormData({ ...formData, lastName: e.target.value });
-                  if (errors.lastName) setErrors({ ...errors, lastName: '' });
+                  validation.markDirty("lastName");
                 }}
+                {...validation.inputProps("lastName")}
                 className={cn(
                   "w-full bg-background border rounded-md px-3 py-2 text-sm focus:outline-none focus:ring-1 transition-all",
-                  errors.lastName ? "border-red-500 focus:ring-red-500/50 animate-shake" : "border-border focus:ring-primary"
+                  fieldStateClass(validation.getState("lastName")),
+                  validation.getState("lastName") === "invalid" && "animate-shake"
                 )}
               />
-              {errors.lastName && (
-                <p className="text-xs text-red-500 mt-1 animate-fade-in">{errors.lastName}</p>
-              )}
+              <FieldError message={validation.getError("lastName")} />
             </div>
 
             <div className="space-y-1.5 sm:col-span-2">
@@ -460,16 +472,16 @@ export default function UsersPage() {
                 value={formData.email}
                 onChange={(e) => {
                   setFormData({ ...formData, email: e.target.value });
-                  if (errors.email) setErrors({ ...errors, email: '' });
+                  validation.markDirty("email");
                 }}
+                {...validation.inputProps("email")}
                 className={cn(
                   "w-full bg-background border rounded-md px-3 py-2 text-sm focus:outline-none focus:ring-1 transition-all",
-                  errors.email ? "border-red-500 focus:ring-red-500/50 animate-shake" : "border-border focus:ring-primary"
+                  fieldStateClass(validation.getState("email")),
+                  validation.getState("email") === "invalid" && "animate-shake"
                 )}
               />
-              {errors.email && (
-                <p className="text-xs text-red-500 mt-1 animate-fade-in">{errors.email}</p>
-              )}
+              <FieldError message={validation.getError("email")} />
             </div>
 
             <div className="space-y-1.5 sm:col-span-2">

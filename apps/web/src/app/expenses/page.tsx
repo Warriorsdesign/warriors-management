@@ -1,11 +1,12 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useMemo, useState } from "react";
 import { Plus, MoreHorizontal, Edit, Trash2, Search, X, ChevronLeft, ChevronRight } from "lucide-react";
 import { formatCurrency, cn } from "@/lib/utils";
 import { Modal } from "@/components/ui/modal";
 import { Select } from "@/components/ui/select";
 import { DatePicker } from "@/components/ui/date-picker";
+import { FieldError } from "@/components/ui/field-feedback";
 import { TableSkeleton } from "@/components/ui/skeleton";
 import { useExpenses, createExpense, updateExpense, deleteExpense } from "@/lib/hooks/useExpenses";
 import { useCan, useSession } from "@/lib/hooks/useSession";
@@ -13,6 +14,12 @@ import { useCenters } from "@/lib/hooks/useCenters";
 import { useDebouncedValue } from "@/lib/hooks/useDebouncedValue";
 import { ApiClientError } from "@/lib/api/client";
 import { useUIStore } from "@/lib/store/useUIStore";
+import {
+  fieldStateClass,
+  useLiveValidation,
+  validatePositiveNumber,
+  validateRequired,
+} from "@/lib/validation/liveField";
 import type { ExpenseDTO } from "@/lib/api/types";
 import type { ExpenseCategory } from "@/lib/types/enums";
 
@@ -24,7 +31,6 @@ export default function ExpensesPage() {
   const [expenseToDelete, setExpenseToDelete] = useState<ExpenseDTO | null>(null);
   const [openDropdownId, setOpenDropdownId] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
-  const [errors, setErrors] = useState<Record<string, string>>({});
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [selectedCategory, setSelectedCategory] = useState<string>("Toutes");
   const [page, setPage] = useState(1);
@@ -58,6 +64,21 @@ export default function ExpensesPage() {
     centerId: "",
   });
 
+  const formRules = useMemo(
+    () => ({
+      title: (v: string) => validateRequired(v, "Veuillez renseigner ce champ."),
+      amount: (v: string) =>
+        validatePositiveNumber(v, {
+          requiredMessage: "Veuillez renseigner un montant valide.",
+          invalidMessage: "Veuillez renseigner un montant valide.",
+        }),
+      date: (v: string) => validateRequired(v, "La date est requise."),
+      centerId: (v: string) => validateRequired(v, "Veuillez sélectionner un centre."),
+    }),
+    []
+  );
+  const validation = useLiveValidation(formData, formRules);
+
   React.useEffect(() => {
     const handleClickOutside = (e: MouseEvent) => {
       if ((e.target as Element).closest('.action-dropdown-container')) return;
@@ -69,7 +90,7 @@ export default function ExpensesPage() {
 
   const openAddModal = () => {
     setEditingExpense(null);
-    setErrors({});
+    validation.reset();
     setFormData({
       title: "",
       amount: "",
@@ -82,7 +103,7 @@ export default function ExpensesPage() {
 
   const openEditModal = (e: ExpenseDTO) => {
     setEditingExpense(e);
-    setErrors({});
+    validation.reset();
     setFormData({
       title: e.title,
       amount: e.amount.toString(),
@@ -96,16 +117,7 @@ export default function ExpensesPage() {
   const handleFormSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
 
-    const newErrors: Record<string, string> = {};
-    if (!formData.title.trim()) newErrors.title = "Veuillez renseigner ce champ.";
-    if (!formData.amount || parseInt(formData.amount) <= 0) newErrors.amount = "Veuillez renseigner un montant valide.";
-    if (!formData.centerId) newErrors.centerId = "Veuillez sélectionner un centre.";
-
-    if (Object.keys(newErrors).length > 0) {
-      setErrors(newErrors);
-      setTimeout(() => setErrors({}), 3000);
-      return;
-    }
+    if (!validation.validateAll()) return;
 
     setIsSubmitting(true);
     try {
@@ -296,7 +308,7 @@ export default function ExpensesPage() {
         title={editingExpense ? "Modifier la dépense" : "Enregistrer une dépense"}
         contentClassName="overflow-visible"
       >
-        <form onSubmit={handleFormSubmit} className="space-y-4 pt-2">
+        <form onSubmit={handleFormSubmit} className="space-y-4 pt-2" noValidate data-live-form="true">
           <div className="space-y-2">
             <label className="text-sm font-medium">Motif</label>
             <input
@@ -304,19 +316,17 @@ export default function ExpensesPage() {
               value={formData.title}
               onChange={e => {
                 setFormData({ ...formData, title: e.target.value });
-                if (errors.title) setErrors({ ...errors, title: "" });
+                validation.markDirty("title");
               }}
+              {...validation.inputProps("title")}
               className={cn(
-                "w-full p-2 border rounded-md bg-background focus:outline-none focus:ring-2 transition-all text-sm",
-                errors.title
-                  ? "border-red-500 focus:ring-red-500/50 animate-shake"
-                  : "border-border focus:ring-primary/50"
+                "w-full p-2 border rounded-md bg-background focus:outline-none focus:ring-1 transition-all text-sm",
+                fieldStateClass(validation.getState("title")),
+                validation.getState("title") === "invalid" && "animate-shake"
               )}
               placeholder="Ex: Achat de matériel"
             />
-            {errors.title && (
-              <p className="text-xs text-red-500 mt-1 animate-fade-in">{errors.title}</p>
-            )}
+            <FieldError message={validation.getError("title")} />
           </div>
 
           <div className="space-y-2">
@@ -326,19 +336,17 @@ export default function ExpensesPage() {
               value={formData.amount}
               onChange={e => {
                 setFormData({ ...formData, amount: e.target.value });
-                if (errors.amount) setErrors({ ...errors, amount: "" });
+                validation.markDirty("amount");
               }}
+              {...validation.inputProps("amount")}
               min="0"
               className={cn(
-                "w-full p-2 border rounded-md bg-background focus:outline-none focus:ring-2 transition-all text-sm",
-                errors.amount
-                  ? "border-red-500 focus:ring-red-500/50 animate-shake"
-                  : "border-border focus:ring-primary/50"
+                "w-full p-2 border rounded-md bg-background focus:outline-none focus:ring-1 transition-all text-sm",
+                fieldStateClass(validation.getState("amount")),
+                validation.getState("amount") === "invalid" && "animate-shake"
               )}
             />
-            {errors.amount && (
-              <p className="text-xs text-red-500 mt-1 animate-fade-in">{errors.amount}</p>
-            )}
+            <FieldError message={validation.getError("amount")} />
           </div>
 
           <div className="grid grid-cols-2 gap-4 relative z-40">
@@ -355,8 +363,14 @@ export default function ExpensesPage() {
               <label className="text-sm font-medium">Date</label>
               <DatePicker
                 value={formData.date ? new Date(formData.date) : undefined}
-                onChange={(d) => setFormData({ ...formData, date: d ? d.toISOString().split('T')[0] : "" })}
+                onChange={(d) => {
+                  setFormData({ ...formData, date: d ? d.toISOString().split('T')[0] : "" });
+                  validation.markChanged("date");
+                }}
+                onBlur={() => validation.markTouched("date")}
+                validationState={validation.getState("date")}
               />
+              <FieldError message={validation.getError("date")} />
             </div>
           </div>
 
@@ -367,13 +381,14 @@ export default function ExpensesPage() {
               value={formData.centerId}
               onChange={(val) => {
                 setFormData({ ...formData, centerId: val });
-                if (errors.centerId) setErrors({ ...errors, centerId: '' });
+                validation.markChanged("centerId");
               }}
+              onBlur={() => validation.markTouched("centerId")}
+              validationState={validation.getState("centerId")}
               placeholder="Sélectionner un centre"
               disabled={userCenters.length <= 1}
-              className={errors.centerId ? "border-red-500 animate-shake" : ""}
             />
-            {errors.centerId && <p className="text-xs text-red-500 mt-1">{errors.centerId}</p>}
+            <FieldError message={validation.getError("centerId")} />
           </div>
 
           <div className="flex justify-end gap-3 pt-4 border-t border-border mt-6">

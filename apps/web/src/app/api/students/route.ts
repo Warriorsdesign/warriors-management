@@ -7,6 +7,7 @@ import { assertClassHasRoom, isActiveStatus } from '@/lib/business/classStatus';
 import { assertStudentQuota } from '@/lib/business/studentQuota';
 import { createStudentSchema } from '@/lib/validation/students';
 import { generateStudentMatricule } from '@/lib/business/matricule';
+import { generateReceiptNumber } from '@/lib/business/receiptNumber';
 import { buildInitialSchedule, rebuildScheduleForStudent } from '@/lib/business/paymentSchedule';
 import { ApiError } from '@/lib/api/errors';
 import { parseCenterIds } from '@/lib/api/centerFilter';
@@ -54,7 +55,9 @@ export const POST = withApiRoute(async (req, { tx, orgId, userId, scope, perms }
   const [schedule] = await tx.insert(paymentSchedules).values({ studentId: student.id, organizationId: orgId, totalAmount: initial.totalAmount, paidAmount: initial.paidAmount, remainingAmount: initial.remainingAmount, status: initial.status, registrationFee: body.registrationFee, installmentsCount: body.installmentsCount, installmentInterval: body.installmentInterval, installments: initial.installments as object }).returning();
   let payment = null;
   if (body.registrationFee > 0) {
-    [payment] = await tx.insert(payments).values({ studentId: student.id, organizationId: orgId, amount: body.registrationFee, date: new Date(body.enrollmentDate), method: body.paymentMethod, motif: "Frais d'inscription", recordedById: userId }).returning();
+    const paymentDate = new Date(body.enrollmentDate);
+    const receiptNumber = await generateReceiptNumber(tx, orgId, paymentDate);
+    [payment] = await tx.insert(payments).values({ studentId: student.id, organizationId: orgId, amount: body.registrationFee, date: paymentDate, method: body.paymentMethod, motif: "Frais d'inscription", receiptNumber, recordedById: userId }).returning();
   }
   const finalSchedule = payment ? await rebuildScheduleForStudent(tx, student.id, orgId) : schedule;
   const full = perms.studentFinance === 'full';

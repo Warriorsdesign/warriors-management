@@ -1,9 +1,11 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useMemo, useState } from "react";
 import { Modal } from "@/components/ui/modal";
+import { FieldError } from "@/components/ui/field-feedback";
 import { apiFetch, ApiClientError } from "@/lib/api/client";
 import { useUIStore } from "@/lib/store/useUIStore";
+import { useLiveValidation, validateMinLength } from "@/lib/validation/liveField";
 import { AlertTriangle, CheckCircle2, Loader2 } from "lucide-react";
 
 interface SuspendOrganizationModalProps {
@@ -28,6 +30,19 @@ export function SuspendOrganizationModal({
   const [isLoading, setIsLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState("");
 
+  const values = useMemo(() => ({ reason }), [reason]);
+  const rules = useMemo(
+    () => ({
+      reason: (v: string) =>
+        validateMinLength(v, 5, {
+          requiredMessage: "Veuillez indiquer le motif de l'opération.",
+          minMessage: "Veuillez détailler un peu plus le motif (5 caractères min.).",
+        }),
+    }),
+    []
+  );
+  const validation = useLiveValidation(values, rules);
+
   if (!organization) return null;
 
   const isSuspending = organization.status === "actif";
@@ -35,6 +50,7 @@ export function SuspendOrganizationModal({
 
   const handleConfirm = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!validation.validateAll()) return;
     setIsLoading(true);
     setErrorMsg("");
 
@@ -75,7 +91,7 @@ export function SuspendOrganizationModal({
           : "Réactivation d'Organisation"
       }
     >
-      <form onSubmit={handleConfirm} className="space-y-4">
+      <form onSubmit={handleConfirm} className="space-y-4" noValidate data-live-form="true">
         <div
           className={`p-4 rounded-xl border flex items-start gap-3 ${
             isSuspending
@@ -116,7 +132,11 @@ export function SuspendOrganizationModal({
             required
             rows={3}
             value={reason}
-            onChange={(e) => setReason(e.target.value)}
+            onChange={(e) => {
+              setReason(e.target.value);
+              validation.markDirty("reason");
+            }}
+            {...validation.inputProps("reason")}
             placeholder={
               isSuspending
                 ? "Ex: Défaut de paiement de l'abonnement ou demande explicite du client..."
@@ -124,6 +144,7 @@ export function SuspendOrganizationModal({
             }
             className="w-full p-3 bg-background border border-border rounded-lg text-xs text-foreground placeholder:text-muted-foreground focus:outline-none focus:border-primary"
           />
+          <FieldError message={validation.getError("reason")} />
         </div>
 
         <div className="flex items-center justify-end gap-2 pt-3 border-t border-border">

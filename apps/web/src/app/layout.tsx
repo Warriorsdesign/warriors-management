@@ -4,6 +4,7 @@ import { Outfit } from "next/font/google";
 import "./globals.css";
 import { LayoutWrapper } from "@/components/layout/LayoutWrapper";
 import { SWRProvider } from "@/components/providers/SWRProvider";
+import { FormValidationBridge } from "@/components/providers/FormValidationBridge";
 import { THEME_BOOTSTRAP } from "@/lib/config/themes";
 
 const outfit = Outfit({ subsets: ["latin"] });
@@ -26,6 +27,7 @@ export default function RootLayout({
       </head>
       <body className={outfit.className}>
         <SWRProvider>
+          <FormValidationBridge />
           {/* Site public (landing, essai, informations légales) : sans menu ni barre de l'application. */}
           {headers().get("x-wm-public-site") === "1" ? children : <LayoutWrapper>{children}</LayoutWrapper>}
         </SWRProvider>

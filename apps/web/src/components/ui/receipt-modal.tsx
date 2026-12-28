@@ -22,6 +22,7 @@ interface ReceiptModalProps {
     amount: number;
     method: string;
     motif?: string | null;
+    receiptNumber?: string | null;
   };
   payments?: {
     id: string;
@@ -29,6 +30,7 @@ interface ReceiptModalProps {
     amount: number;
     method: string;
     motif?: string | null;
+    receiptNumber?: string | null;
   }[];
   organization?: {
     id: string;
@@ -38,9 +40,13 @@ interface ReceiptModalProps {
     phone?: string | null;
     address?: string | null;
   };
+  center?: {
+    name: string;
+    address?: string | null;
+  } | null;
 }
 
-export function ReceiptModal({ isOpen, onClose, student, payment, payments, organization }: ReceiptModalProps) {
+export function ReceiptModal({ isOpen, onClose, student, payment, payments, organization, center }: ReceiptModalProps) {
   const [mounted, setMounted] = useState(false);
 
   useEffect(() => {
@@ -55,15 +61,53 @@ export function ReceiptModal({ isOpen, onClose, student, payment, payments, orga
 
   const orgName = organization?.name || "Centre de Formation";
   const orgInitials = orgName.substring(0, 2).toUpperCase();
+  const displayAddress = center?.address?.trim() || organization?.address?.trim() || "";
+  const addressLines = displayAddress
+    ? displayAddress.split(',').map((line) => line.trim()).filter(Boolean)
+    : [];
+  const orgPhone = organization?.phone?.trim() || "";
+  const orgEmail = organization?.email?.trim() || "";
 
   const activePayments = payments || (payment ? [payment] : []);
   const totalAmount = activePayments.reduce((sum, p) => sum + p.amount, 0);
-  const firstPaymentDate = activePayments.length > 0 ? new Date(activePayments[0].date) : new Date();
-  
-  const receiptId = activePayments.length === 1 ? activePayments[0].id.toUpperCase() : `RECU-${student.matricule}-${new Date().getTime().toString().slice(-4)}`;
+  const uniqueMethods = Array.from(
+    new Set(activePayments.map((p) => p.method?.trim()).filter((m): m is string => Boolean(m)))
+  );
+
+  const extractReceiptSeq = (receiptNumber?: string | null) => {
+    if (!receiptNumber) return 0;
+    const match = receiptNumber.match(/-(\d+)$/);
+    return match ? Number(match[1]) : 0;
+  };
+
+  const latestPayment =
+    activePayments.length > 0
+      ? [...activePayments].sort((a, b) => {
+          const diff = new Date(b.date).getTime() - new Date(a.date).getTime();
+          if (diff !== 0) return diff;
+          return extractReceiptSeq(b.receiptNumber) - extractReceiptSeq(a.receiptNumber);
+        })[0]
+      : undefined;
+
+  const displayDate = latestPayment ? new Date(latestPayment.date) : new Date();
+  const yearShort = String(displayDate.getFullYear()).slice(-2);
+
+  const receiptId = (() => {
+    if (activePayments.length === 1) {
+      const p = activePayments[0];
+      return p.receiptNumber || `RC-${yearShort}-${p.id.slice(-4).toUpperCase()}`;
+    }
+    if (latestPayment) {
+      if (latestPayment.receiptNumber) {
+        return latestPayment.receiptNumber.replace(/^RC-/, 'RT-');
+      }
+      return `RT-${yearShort}-${latestPayment.id.slice(-4).toUpperCase()}`;
+    }
+    return `RT-${yearShort}-${student.matricule.slice(-4).toUpperCase()}`;
+  })();
 
   const content = (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-0 bg-background/80 backdrop-blur-sm print:p-0 print:bg-white print:block">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-0 bg-black/45 backdrop-blur-sm print:p-0 print:bg-white print:block">
       <div className="absolute inset-0 no-print" onClick={onClose} />
       
       <div className="relative w-full max-w-[600px] flex flex-col max-h-[95vh] print:max-h-none print:w-full print:max-w-none">
@@ -107,19 +151,13 @@ export function ReceiptModal({ isOpen, onClose, student, payment, payments, orga
               <div className="text-right flex flex-col justify-between h-full">
                 <h2 className="text-3xl font-light text-gray-300 tracking-widest mb-1">REÇU</h2>
                 <div className="text-[11px] text-gray-500 leading-relaxed text-right mt-1">
-                  <p className="font-semibold text-gray-800 uppercase">{orgName}</p>
-                  {organization?.address ? (
-                    organization.address.split(',').map((line, idx) => (
-                      <p key={idx}>{line.trim()}</p>
-                    ))
-                  ) : (
-                    <>
-                      <p>123 Avenue de la Formation</p>
-                      <p>BP 1024, Douala, Cameroun</p>
-                    </>
-                  )}
-                  <p>{organization?.phone || "+237 600 00 00 00"}</p>
-                  {organization?.email && <p>{organization.email}</p>}
+                  {organization?.name && <p className="font-semibold text-gray-800 uppercase">{organization.name}</p>}
+                  {center?.name && <p className="font-medium text-gray-700">{center.name}</p>}
+                  {addressLines.map((line, idx) => (
+                    <p key={idx}>{line}</p>
+                  ))}
+                  {orgPhone && <p>{orgPhone}</p>}
+                  {orgEmail && <p>{orgEmail}</p>}
                 </div>
               </div>
             </div>
@@ -139,25 +177,27 @@ export function ReceiptModal({ isOpen, onClose, student, payment, payments, orga
               </div>
               
               <div className="w-1/2 pl-4 flex flex-col items-end">
-                <div className="bg-gray-50/80 rounded-md p-3 w-full max-w-[180px] space-y-2 border border-gray-100">
-                  <div className="flex justify-between items-center">
-                    <span className="text-gray-500 font-medium uppercase tracking-wider text-[9px]">Devise</span>
-                    <span className="font-semibold text-gray-900 text-[11px]">FCFA</span>
+                <div className="bg-gray-50/80 rounded-md p-3 w-full max-w-[200px] space-y-2 border border-gray-100">
+                  <div className="flex justify-between items-center gap-3">
+                    <span className="text-gray-500 font-medium uppercase tracking-wider text-[9px] whitespace-nowrap">Devise</span>
+                    <span className="font-semibold text-gray-900 text-[11px] whitespace-nowrap">FCFA</span>
                   </div>
-                  <div className="flex justify-between items-center">
-                    <span className="text-gray-500 font-medium uppercase tracking-wider text-[9px]">N° Reçu</span>
-                    <span className="font-semibold text-gray-900 text-[11px]">{receiptId}</span>
+                  <div className="flex justify-between items-center gap-3">
+                    <span className="text-gray-500 font-medium uppercase tracking-wider text-[9px] whitespace-nowrap">N° Reçu</span>
+                    <span className="font-semibold text-gray-900 text-[11px] whitespace-nowrap tabular-nums">{receiptId}</span>
                   </div>
-                  <div className="flex justify-between items-center">
-                    <span className="text-gray-500 font-medium uppercase tracking-wider text-[9px]">Date</span>
-                    <span className="font-semibold text-gray-900 text-[11px]">
-                      {firstPaymentDate.toLocaleDateString('fr-FR', { day: '2-digit', month: 'short', year: 'numeric' })}
+                  <div className="flex justify-between items-center gap-3">
+                    <span className="text-gray-500 font-medium uppercase tracking-wider text-[9px] whitespace-nowrap">Date</span>
+                    <span className="font-semibold text-gray-900 text-[11px] whitespace-nowrap">
+                      {displayDate.toLocaleDateString('fr-FR', { day: '2-digit', month: 'short', year: 'numeric' })}
                     </span>
                   </div>
-                  <div className="flex justify-between items-center">
-                    <span className="text-gray-500 font-medium uppercase tracking-wider text-[9px]">Mode</span>
-                    <span className="font-semibold text-gray-900 text-[11px]">{activePayments.length === 1 ? activePayments[0].method : 'Multiple'}</span>
-                  </div>
+                  {uniqueMethods.length > 0 && (
+                    <div className="flex justify-between items-start gap-3">
+                      <span className="text-gray-500 font-medium uppercase tracking-wider text-[9px] whitespace-nowrap pt-0.5">Mode</span>
+                      <span className="font-semibold text-gray-900 text-[11px] text-right leading-snug">{uniqueMethods.join(', ')}</span>
+                    </div>
+                  )}
                 </div>
               </div>
             </div>

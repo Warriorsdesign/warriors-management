@@ -171,6 +171,7 @@ export const payments = pgTable('Payment', {
   method: text('method').notNull(),
   motif: text('motif'),
   reference: text('reference'),
+  receiptNumber: text('receiptNumber'),
   studentId: text('studentId')
     .notNull()
     .references(() => students.id, { onDelete: 'cascade' }),

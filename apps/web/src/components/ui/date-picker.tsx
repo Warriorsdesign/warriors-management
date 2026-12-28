@@ -1,9 +1,13 @@
-import React, { useState, useRef, useEffect } from 'react';
+"use client";
+
+import React, { useState, useRef, useEffect, useLayoutEffect, useCallback } from 'react';
+import { createPortal } from 'react-dom';
 import { ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, Calendar as CalendarIcon, X } from 'lucide-react';
 import { format, addMonths, subMonths, addYears, subYears, startOfMonth, endOfMonth, startOfWeek, endOfWeek, isSameMonth, isSameDay, addDays, startOfDay } from 'date-fns';
 import type { Locale } from 'date-fns';
 import { fr } from 'date-fns/locale';
 import { cn } from '@/lib/utils';
+import { dataValidationAttr, fieldStateClass, type FieldValidationState } from '@/lib/validation/liveField';
 
 interface DatePickerProps {
   value?: Date;
@@ -14,6 +18,8 @@ interface DatePickerProps {
   disablePastDates?: boolean;
   minDate?: Date;
   align?: 'left' | 'right';
+  validationState?: FieldValidationState;
+  onBlur?: () => void;
 }
 
 export function DatePicker({ 
@@ -24,25 +30,76 @@ export function DatePicker({
   locale = fr, 
   disablePastDates = false,
   minDate,
-  align = 'left'
+  align = 'left',
+  validationState,
+  onBlur
 }: DatePickerProps) {
   const [isOpen, setIsOpen] = useState(false);
   const [currentMonth, setCurrentMonth] = useState(value || new Date());
+  const [coords, setCoords] = useState<{ top: number; left: number; openUpward: boolean } | null>(null);
   const containerRef = useRef<HTMLDivElement>(null);
+  const popupRef = useRef<HTMLDivElement>(null);
+
+  const updatePosition = useCallback(() => {
+    const trigger = containerRef.current;
+    if (!trigger) return;
+    const rect = trigger.getBoundingClientRect();
+    const popupWidth = 280;
+    const popupHeight = popupRef.current?.offsetHeight || 340;
+    const spaceBelow = window.innerHeight - rect.bottom - 8;
+    const spaceAbove = rect.top - 8;
+    const openUpward = spaceBelow < popupHeight && spaceAbove > spaceBelow;
+    const top = openUpward
+      ? Math.max(8, rect.top - popupHeight - 8)
+      : Math.max(8, Math.min(rect.bottom + 8, window.innerHeight - popupHeight - 8));
+    const preferredLeft = align === 'right' ? rect.right - popupWidth : rect.left;
+    const left = Math.max(8, Math.min(preferredLeft, window.innerWidth - popupWidth - 8));
+    setCoords({ top, left, openUpward });
+  }, [align]);
 
   useEffect(() => {
     if (value) setCurrentMonth(value);
   }, [value]);
 
+  useLayoutEffect(() => {
+    if (!isOpen) {
+      setCoords(null);
+      return;
+    }
+    updatePosition();
+    const frame = requestAnimationFrame(updatePosition);
+    window.addEventListener('resize', updatePosition);
+    window.addEventListener('scroll', updatePosition, { capture: true, passive: true });
+    return () => {
+      cancelAnimationFrame(frame);
+      window.removeEventListener('resize', updatePosition);
+      window.removeEventListener('scroll', updatePosition, { capture: true });
+    };
+  }, [isOpen, updatePosition, currentMonth]);
+
   useEffect(() => {
+    if (!isOpen) return;
     const handleClickOutside = (event: MouseEvent) => {
-      if (containerRef.current && !containerRef.current.contains(event.target as Node)) {
+      const target = event.target as Node;
+      if (containerRef.current?.contains(target) || popupRef.current?.contains(target)) {
+        return;
+      }
+      setIsOpen(false);
+      onBlur?.();
+    };
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
         setIsOpen(false);
+        onBlur?.();
       }
     };
     document.addEventListener('mousedown', handleClickOutside);
-    return () => document.removeEventListener('mousedown', handleClickOutside);
-  }, []);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [isOpen, onBlur]);
 
   const nextMonth = () => setCurrentMonth(addMonths(currentMonth, 1));
   const prevMonth = () => setCurrentMonth(subMonths(currentMonth, 1));
@@ -146,10 +203,17 @@ export function DatePicker({
     <div className={cn("relative", className)} ref={containerRef}>
       <button
         type="button"
-        onClick={() => setIsOpen(!isOpen)}
+        data-validation={dataValidationAttr(validationState)}
+        aria-invalid={validationState === "invalid" ? true : undefined}
+        onClick={() => {
+          if (!isOpen) updatePosition();
+          setIsOpen((prev) => !prev);
+        }}
+        onBlur={() => { if (!isOpen) onBlur?.(); }}
         className={cn(
-          "flex items-center justify-between w-full px-3 h-10 text-sm bg-background border rounded-lg focus:outline-none focus:ring-2 focus:ring-primary/20 transition-all shadow-sm",
-          isOpen ? "border-primary ring-2 ring-primary/20" : "border-input"
+          "flex items-center justify-between w-full px-3 h-10 text-sm bg-background border rounded-lg focus:outline-none focus:ring-1 focus:ring-primary transition-all shadow-sm",
+          isOpen ? "border-primary ring-1 ring-primary" : "border-input",
+          validationState && fieldStateClass(validationState)
         )}
       >
         <span className={cn("truncate mr-2 text-left flex-1", !value && "text-muted-foreground")}>
@@ -173,11 +237,17 @@ export function DatePicker({
         </div>
       </button>
 
-      {isOpen && (
-        <div className={cn(
-          "absolute z-50 w-[280px] p-4 mt-2 bg-card border border-border rounded-xl shadow-lg top-full origin-top animate-in fade-in zoom-in-95 duration-200",
-          align === 'right' ? "right-0" : "left-0"
-        )}>
+      {isOpen && coords && typeof document !== 'undefined' && createPortal(
+        <div
+          ref={popupRef}
+          data-datepicker-popup="true"
+          style={{
+            position: 'fixed',
+            top: coords.top,
+            left: coords.left,
+          }}
+          className="z-[70] w-[280px] max-h-[calc(100vh-16px)] overflow-y-auto p-4 bg-card border border-border rounded-xl shadow-xl"
+        >
           {renderHeader()}
           {renderDays()}
           {renderCells()}
@@ -190,7 +260,8 @@ export function DatePicker({
               Aujourd’hui
             </button>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
     </div>
   );

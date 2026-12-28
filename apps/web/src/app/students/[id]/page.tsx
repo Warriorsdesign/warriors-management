@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useMemo, useState, useEffect } from "react";
 import { useParams, useRouter } from "next/navigation";
 import Link from "next/link";
 import {
@@ -21,10 +21,21 @@ import { formatCurrency } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
 import { Modal } from "@/components/ui/modal";
 import { Select } from "@/components/ui/select";
+import { FieldError } from "@/components/ui/field-feedback";
 import { ReceiptModal } from "@/components/ui/receipt-modal";
 import { Skeleton } from "@/components/ui/skeleton";
 import { DatePicker } from "@/components/ui/date-picker";
+import {
+  useLiveValidation,
+  validateContact,
+  validateEmail,
+  validatePositiveNumber,
+  validateRequired,
+} from "@/lib/validation/liveField";
 import { ArrowLeft, ArrowRight, AlertCircle } from "lucide-react";
+
+const EDIT_OPTIONAL = ["email"] as const;
+const PAYMENT_OPTIONAL = ["motif"] as const;
 
 export default function StudentDetailsPage() {
   const params = useParams();
@@ -67,6 +78,40 @@ export default function StudentDetailsPage() {
   });
   const [levelFormData, setLevelFormData] = useState({ levelId: '' });
   const [statusFormData, setStatusFormData] = useState({ status: 'abandonne' as StudentStatus, motif: '' });
+
+  const paymentRules = useMemo(
+    () => ({
+      amount: (v: string) =>
+        validatePositiveNumber(v, {
+          requiredMessage: "Veuillez saisir le montant.",
+          invalidMessage: "Montant invalide (doit être > 0).",
+        }),
+      motif: () => "",
+    }),
+    []
+  );
+  const paymentValidation = useLiveValidation(paymentFormData, paymentRules, { optionalFields: PAYMENT_OPTIONAL });
+
+  const studentRules = useMemo(
+    () => ({
+      firstName: (v: string) => validateRequired(v, "Le prénom est requis."),
+      lastName: (v: string) => validateRequired(v, "Le nom est requis."),
+      contact: (v: string) => validateContact(v, { requiredMessage: "Le contact est requis." }),
+      email: (v: string) => validateEmail(v, { required: false, invalidMessage: "Adresse e-mail invalide." }),
+      classId: (v: string) => validateRequired(v, "La classe est requise."),
+      enrollmentDate: (v: string) => validateRequired(v, "La date d'inscription est requise."),
+    }),
+    []
+  );
+  const studentValidation = useLiveValidation(studentFormData, studentRules, { optionalFields: EDIT_OPTIONAL });
+
+  const levelRules = useMemo(
+    () => ({
+      levelId: (v: string) => validateRequired(v, "Veuillez sélectionner un niveau."),
+    }),
+    []
+  );
+  const levelValidation = useLiveValidation(levelFormData, levelRules);
 
   // Navigation Précédent/Suivant scopée à la page de liste depuis laquelle on est arrivé
   // (stashée dans sessionStorage par students/page.tsx au clic sur une ligne).
@@ -182,7 +227,8 @@ export default function StudentDetailsPage() {
 
   const handlePaymentSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    const amount = parseInt(paymentFormData.amount);
+    if (!paymentValidation.validateAll()) return;
+    const amount = parseInt(paymentFormData.amount, 10);
     if (isNaN(amount) || amount <= 0) return;
 
     setIsSubmitting(true);
@@ -195,6 +241,7 @@ export default function StudentDetailsPage() {
       useUIStore.getState().showToast("Paiement enregistré avec succès.", "success");
       setIsPaymentModalOpen(false);
       setPaymentFormData({ amount: '', method: 'Espèces', motif: 'Tranche' });
+      paymentValidation.reset();
     } catch (err) {
       handleApiError(err);
     } finally {
@@ -204,6 +251,7 @@ export default function StudentDetailsPage() {
 
   const handleEditStudentSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!studentValidation.validateAll()) return;
     setIsSubmitting(true);
     try {
       await updateStudent(studentId, {
@@ -225,6 +273,7 @@ export default function StudentDetailsPage() {
 
   const handleNextLevelSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!levelValidation.validateAll()) return;
     if (!levelFormData.levelId) return;
     setIsSubmitting(true);
     try {
@@ -397,6 +446,7 @@ export default function StudentDetailsPage() {
                   <button
                     onClick={() => {
                       setLevelFormData({ levelId: student.currentLevel || '' });
+                      levelValidation.reset();
                       setIsNextLevelModalOpen(true);
                     }}
                     className="flex-1 bg-background border border-border text-foreground px-4 py-2 rounded-lg text-sm font-medium hover:bg-secondary transition-colors"
@@ -468,6 +518,7 @@ export default function StudentDetailsPage() {
                       }
                     }
                     setPaymentFormData({ amount: defaultAmount, method: 'Espèces', motif: defaultMotif });
+                    paymentValidation.reset();
                     setIsPaymentModalOpen(true);
                   }}
                   className="bg-foreground text-background px-4 py-2 rounded-lg text-sm font-medium hover:bg-foreground/90 transition-colors"
@@ -503,6 +554,7 @@ export default function StudentDetailsPage() {
                         classId: student.classId || '',
                         enrollmentDate: student.enrollmentDate.split('T')[0]
                       });
+                      studentValidation.reset();
                       setIsEditStudentModalOpen(true);
                     }}
                     className="bg-background border border-border text-foreground px-4 py-2 rounded-lg text-sm font-medium hover:bg-secondary/50 transition-colors"
@@ -595,7 +647,12 @@ export default function StudentDetailsPage() {
                   {payments.length > 0 ? (
                     payments.map((p) => (
                       <tr key={p.id} className="hover:bg-secondary/10">
-                        <td className="px-4 py-4 text-muted-foreground">{p.motif || `RC-${new Date(p.date).getFullYear()}-${p.id.slice(-4)}`}</td>
+                        <td className="px-4 py-4">
+                          <span className="font-semibold text-foreground whitespace-nowrap tabular-nums">
+                            {p.receiptNumber || `RC-${String(new Date(p.date).getFullYear()).slice(-2)}-${p.id.slice(-4).toUpperCase()}`}
+                          </span>
+                          {p.motif && <span className="block text-[11px] text-muted-foreground">{p.motif}</span>}
+                        </td>
                         <td className="px-4 py-4 font-medium text-foreground">{new Date(p.date).toLocaleDateString('fr-FR')}</td>
                         <td className="px-4 py-4 text-muted-foreground">{p.method}</td>
                         <td className="px-4 py-4 text-muted-foreground">{p.recordedBy ? `${p.recordedBy.firstName} ${p.recordedBy.lastName}` : '-'}</td>
@@ -636,19 +693,26 @@ export default function StudentDetailsPage() {
         payment={selectedPayment || undefined}
         payments={!selectedPayment ? payments : undefined}
         organization={organization}
+        center={center}
       />
 
       <Modal isOpen={isPaymentModalOpen} onClose={() => !isSubmitting && setIsPaymentModalOpen(false)} title="Enregistrer un paiement">
-        <form onSubmit={handlePaymentSubmit} className="space-y-4 pt-4">
+        <form onSubmit={handlePaymentSubmit} className="space-y-4 pt-4" noValidate data-live-form="true">
           <div className="space-y-2">
             <label className="text-sm font-medium">Montant (FCFA)</label>
             <input
               type="number"
               required
+              min="1"
               value={paymentFormData.amount}
-              onChange={e => setPaymentFormData({...paymentFormData, amount: e.target.value})}
-              className="w-full bg-background border border-border rounded-md px-3 py-2 text-sm"
+              onChange={e => {
+                setPaymentFormData({...paymentFormData, amount: e.target.value});
+                paymentValidation.markDirty("amount");
+              }}
+              {...paymentValidation.inputProps("amount")}
+              className="w-full bg-background border border-border rounded-md px-3 py-2 text-sm focus:outline-none focus:ring-1 focus:ring-primary transition-all"
             />
+            <FieldError message={paymentValidation.getError("amount")} />
           </div>
           <div className="space-y-2">
             <label className="text-sm font-medium">Méthode de paiement</label>
@@ -668,8 +732,12 @@ export default function StudentDetailsPage() {
             <input
               type="text"
               value={paymentFormData.motif}
-              onChange={e => setPaymentFormData({...paymentFormData, motif: e.target.value})}
-              className="w-full bg-background border border-border rounded-md px-3 py-2 text-sm"
+              onChange={e => {
+                setPaymentFormData({...paymentFormData, motif: e.target.value});
+                paymentValidation.markDirty("motif");
+              }}
+              {...paymentValidation.inputProps("motif")}
+              className="w-full bg-background border border-border rounded-md px-3 py-2 text-sm focus:outline-none focus:ring-1 focus:ring-primary transition-all"
             />
           </div>
           <div className="flex justify-end gap-2 pt-4">
@@ -682,42 +750,62 @@ export default function StudentDetailsPage() {
       </Modal>
 
       <Modal isOpen={isEditStudentModalOpen} onClose={() => !isSubmitting && setIsEditStudentModalOpen(false)} title="Modifier l'étudiant">
-        <form onSubmit={handleEditStudentSubmit} className="space-y-4 pt-4">
+        <form onSubmit={handleEditStudentSubmit} className="space-y-4 pt-4" noValidate data-live-form="true">
           <div className="space-y-2">
             <label className="text-sm font-medium">Prénom</label>
             <input
               required type="text"
               value={studentFormData.firstName}
-              onChange={e => setStudentFormData({...studentFormData, firstName: e.target.value})}
-              className="w-full bg-background border border-border rounded-md px-3 py-2 text-sm"
+              onChange={e => {
+                setStudentFormData({...studentFormData, firstName: e.target.value});
+                studentValidation.markDirty("firstName");
+              }}
+              {...studentValidation.inputProps("firstName")}
+              className="w-full bg-background border border-border rounded-md px-3 py-2 text-sm focus:outline-none focus:ring-1 focus:ring-primary transition-all"
             />
+            <FieldError message={studentValidation.getError("firstName")} />
           </div>
           <div className="space-y-2">
             <label className="text-sm font-medium">Nom</label>
             <input
               required type="text"
               value={studentFormData.lastName}
-              onChange={e => setStudentFormData({...studentFormData, lastName: e.target.value})}
-              className="w-full bg-background border border-border rounded-md px-3 py-2 text-sm"
+              onChange={e => {
+                setStudentFormData({...studentFormData, lastName: e.target.value});
+                studentValidation.markDirty("lastName");
+              }}
+              {...studentValidation.inputProps("lastName")}
+              className="w-full bg-background border border-border rounded-md px-3 py-2 text-sm focus:outline-none focus:ring-1 focus:ring-primary transition-all"
             />
+            <FieldError message={studentValidation.getError("lastName")} />
           </div>
           <div className="space-y-2">
             <label className="text-sm font-medium">Contact</label>
             <input
               type="text"
               value={studentFormData.contact}
-              onChange={e => setStudentFormData({...studentFormData, contact: e.target.value})}
-              className="w-full bg-background border border-border rounded-md px-3 py-2 text-sm"
+              onChange={e => {
+                setStudentFormData({...studentFormData, contact: e.target.value});
+                studentValidation.markDirty("contact");
+              }}
+              {...studentValidation.inputProps("contact")}
+              className="w-full bg-background border border-border rounded-md px-3 py-2 text-sm focus:outline-none focus:ring-1 focus:ring-primary transition-all"
             />
+            <FieldError message={studentValidation.getError("contact")} />
           </div>
           <div className="space-y-2">
             <label className="text-sm font-medium">Email</label>
             <input
               type="email"
               value={studentFormData.email}
-              onChange={e => setStudentFormData({...studentFormData, email: e.target.value})}
-              className="w-full bg-background border border-border rounded-md px-3 py-2 text-sm"
+              onChange={e => {
+                setStudentFormData({...studentFormData, email: e.target.value});
+                studentValidation.markDirty("email");
+              }}
+              {...studentValidation.inputProps("email")}
+              className="w-full bg-background border border-border rounded-md px-3 py-2 text-sm focus:outline-none focus:ring-1 focus:ring-primary transition-all"
             />
+            <FieldError message={studentValidation.getError("email")} />
           </div>
           <div className="space-y-2">
             <label className="text-sm font-medium">Formation</label>
@@ -734,7 +822,12 @@ export default function StudentDetailsPage() {
             <label className="text-sm font-medium">Classe</label>
             <Select
               value={studentFormData.classId}
-              onChange={(val) => setStudentFormData({...studentFormData, classId: val})}
+              onChange={(val) => {
+                setStudentFormData({...studentFormData, classId: val});
+                studentValidation.markChanged("classId");
+              }}
+              onBlur={() => studentValidation.markTouched("classId")}
+              validationState={studentValidation.getState("classId")}
               placeholder="Sélectionner une classe"
               disabled={!studentFormData.formationId}
               options={allClasses
@@ -742,11 +835,14 @@ export default function StudentDetailsPage() {
                 .map(c => ({ label: c.name, value: c.id }))
               }
             />
+            <FieldError message={studentValidation.getError("classId")} />
           </div>
           <div className="space-y-2">
             <label className="text-sm font-medium">Date d’inscription</label>
             <DatePicker
               value={studentFormData.enrollmentDate ? new Date(studentFormData.enrollmentDate) : undefined}
+              validationState={studentValidation.getState("enrollmentDate")}
+              onBlur={() => studentValidation.markTouched("enrollmentDate")}
               onChange={(d) => {
                 if (d) {
                   const localDate = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
@@ -754,8 +850,10 @@ export default function StudentDetailsPage() {
                 } else {
                   setStudentFormData({...studentFormData, enrollmentDate: ''});
                 }
+                studentValidation.markChanged("enrollmentDate");
               }}
             />
+            <FieldError message={studentValidation.getError("enrollmentDate")} />
           </div>
           <div className="flex justify-end gap-2 pt-4">
             <button type="button" disabled={isSubmitting} onClick={() => setIsEditStudentModalOpen(false)} className="px-4 py-2 border rounded-md">Annuler</button>
@@ -767,14 +865,20 @@ export default function StudentDetailsPage() {
       </Modal>
 
       <Modal isOpen={isNextLevelModalOpen} onClose={() => !isSubmitting && setIsNextLevelModalOpen(false)} title="Passer au niveau suivant">
-        <form onSubmit={handleNextLevelSubmit} className="space-y-4 pt-4">
+        <form onSubmit={handleNextLevelSubmit} className="space-y-4 pt-4" noValidate data-live-form="true">
           <div className="space-y-2">
             <label className="text-sm font-medium">Sélectionner le niveau</label>
             <Select
               value={levelFormData.levelId}
-              onChange={val => setLevelFormData({ levelId: val })}
+              onChange={val => {
+                setLevelFormData({ levelId: val });
+                levelValidation.markChanged("levelId");
+              }}
+              onBlur={() => levelValidation.markTouched("levelId")}
+              validationState={levelValidation.getState("levelId")}
               options={formation?.levels?.map(l => ({ label: l.name, value: l.id })) || []}
             />
+            <FieldError message={levelValidation.getError("levelId")} />
           </div>
           <div className="flex justify-end gap-2 pt-4">
             <button type="button" disabled={isSubmitting} onClick={() => setIsNextLevelModalOpen(false)} className="px-4 py-2 border rounded-md">Annuler</button>

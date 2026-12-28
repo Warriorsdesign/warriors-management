@@ -1,10 +1,11 @@
 "use client"
-import React, { useState } from "react";
+import React, { useMemo, useState } from "react";
 import { Search, Plus, CheckCircle2, X, MoreHorizontal, Eye, Edit, Trash2 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { MultiSelect } from "@/components/ui/multi-select";
 import { Modal } from "@/components/ui/modal";
 import { Card } from "@/components/ui/card";
+import { FieldError } from "@/components/ui/field-feedback";
 import { TableSkeleton } from "@/components/ui/skeleton";
 import { DatePicker } from "@/components/ui/date-picker";
 import { useStudents, createStudent, updateStudent, deleteStudent } from "@/lib/hooks/useStudents";
@@ -14,6 +15,14 @@ import { useCan, useStudentFinanceLevel } from "@/lib/hooks/useSession";
 import { useDebouncedValue } from "@/lib/hooks/useDebouncedValue";
 import { ApiClientError } from "@/lib/api/client";
 import { useUIStore } from "@/lib/store/useUIStore";
+import {
+  fieldStateClass,
+  useLiveValidation,
+  validateContact,
+  validatePositiveInt,
+  validatePositiveNumber,
+  validateRequired,
+} from "@/lib/validation/liveField";
 import type { StudentListItemDTO } from "@/lib/api/types";
 import type { StudentStatus, PaymentMethod, IntervalType, Gender } from "@/lib/types/enums";
 import { formatCurrency, cn } from "@/lib/utils";
@@ -52,7 +61,6 @@ export default function StudentsPage() {
   const [editingStudent, setEditingStudent] = useState<StudentListItemDTO | null>(null);
   const [studentToDelete, setStudentToDelete] = useState<StudentListItemDTO | null>(null);
   const [openDropdownId, setOpenDropdownId] = useState<string | null>(null);
-  const [errors, setErrors] = useState<Record<string, string>>({});
 
   const [formData, setFormData] = useState({
     firstName: '',
@@ -69,6 +77,39 @@ export default function StudentsPage() {
     installmentsCount: '3',
     installmentInterval: '1_mois' as IntervalType,
   });
+
+  const selectedClassForValidation = classes.find(c => c.id === formData.classId);
+  const selectedFormationForValidation = formations.find(f => f.id === selectedClassForValidation?.formationId);
+  const maxFeeForValidation = selectedFormationForValidation?.totalCost;
+
+  const formRules = useMemo(
+    () => ({
+      firstName: (v: string) => validateRequired(v, "Veuillez renseigner le prénom."),
+      lastName: (v: string) => validateRequired(v, "Veuillez renseigner le nom."),
+      contact: (v: string) => validateContact(v, { requiredMessage: "Veuillez renseigner le contact." }),
+      formationId: (v: string) => validateRequired(v, "Veuillez sélectionner une formation."),
+      classId: (v: string) => validateRequired(v, "Veuillez sélectionner une classe."),
+      enrollmentDate: (v: string) => validateRequired(v, "La date d'inscription est requise."),
+      registrationFee: (v: string) =>
+        editingStudent
+          ? ""
+          : validatePositiveNumber(v, {
+              max: maxFeeForValidation && maxFeeForValidation > 0 ? maxFeeForValidation : undefined,
+              requiredMessage: "Veuillez renseigner les frais d'inscription.",
+              invalidMessage: "Montant invalide.",
+              maxMessage: "Supérieur au coût de la formation.",
+            }),
+      installmentsCount: (v: string) =>
+        editingStudent
+          ? ""
+          : validatePositiveInt(v, {
+              requiredMessage: "Veuillez renseigner le nombre d'échéances.",
+              invalidMessage: "Nombre invalide (1 à 12).",
+            }),
+    }),
+    [editingStudent, maxFeeForValidation]
+  );
+  const validation = useLiveValidation(formData, formRules);
 
   React.useEffect(() => {
     const handleClickOutside = (e: MouseEvent) => {
@@ -144,7 +185,7 @@ export default function StudentsPage() {
       installmentsCount: '3',
       installmentInterval: '1_mois',
     });
-    setErrors({});
+    validation.reset();
   };
 
   const openAddModal = () => {
@@ -171,30 +212,14 @@ export default function StudentsPage() {
       installmentsCount: '3',
       installmentInterval: '1_mois',
     });
-    setErrors({});
+    validation.reset();
     setIsModalOpen(true);
   };
 
   const handleFormSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
 
-    const newErrors: Record<string, string> = {};
-    if (!formData.firstName.trim()) newErrors.firstName = "Veuillez renseigner le prénom.";
-    if (!formData.lastName.trim()) newErrors.lastName = "Veuillez renseigner le nom.";
-    if (!formData.contact.trim()) newErrors.contact = "Veuillez renseigner le contact.";
-    if (!formData.formationId) newErrors.formationId = "Veuillez sélectionner une formation.";
-    if (!formData.classId) newErrors.classId = "Veuillez sélectionner une classe.";
-
-    if (!editingStudent) {
-      if (!formData.registrationFee || parseInt(formData.registrationFee) <= 0) {
-        newErrors.registrationFee = "Veuillez renseigner les frais d'inscription.";
-      }
-    }
-
-    if (Object.keys(newErrors).length > 0) {
-      setErrors(newErrors);
-      return;
-    }
+    if (!validation.validateAll()) return;
 
     setIsSubmitting(true);
     try {
@@ -479,7 +504,7 @@ export default function StudentsPage() {
         onClose={() => !isSubmitting && setIsModalOpen(false)}
         title={editingStudent ? "Modifier l'étudiant" : "Ajouter un étudiant"}
       >
-        <form className="space-y-6" onSubmit={handleFormSubmit}>
+        <form className="space-y-6" onSubmit={handleFormSubmit} noValidate data-live-form="true">
           <div className="space-y-4">
             <div className="flex items-center gap-2 text-primary font-medium text-sm pb-2 border-b border-border">
               <CheckCircle2 className="w-4 h-4" />
@@ -493,15 +518,17 @@ export default function StudentsPage() {
                   value={formData.firstName}
                   onChange={(e) => {
                     setFormData({ ...formData, firstName: e.target.value });
-                    if (errors.firstName) setErrors({ ...errors, firstName: '' });
+                    validation.markDirty("firstName");
                   }}
+                  {...validation.inputProps("firstName")}
                   className={cn(
                     "w-full bg-background border rounded-md px-3 py-2 text-sm focus:outline-none focus:ring-1 transition-all",
-                    errors.firstName ? "border-red-500 focus:ring-red-500/50" : "border-border focus:ring-primary"
+                    fieldStateClass(validation.getState("firstName")),
+                    validation.getState("firstName") === "invalid" && "animate-shake"
                   )}
                   placeholder="Ex: Paul"
                 />
-                {errors.firstName && <p className="text-xs text-red-500">{errors.firstName}</p>}
+                <FieldError message={validation.getError("firstName")} />
               </div>
               <div className="space-y-1.5">
                 <label className="text-xs font-medium text-muted-foreground">Nom</label>
@@ -510,15 +537,17 @@ export default function StudentsPage() {
                   value={formData.lastName}
                   onChange={(e) => {
                     setFormData({ ...formData, lastName: e.target.value });
-                    if (errors.lastName) setErrors({ ...errors, lastName: '' });
+                    validation.markDirty("lastName");
                   }}
+                  {...validation.inputProps("lastName")}
                   className={cn(
                     "w-full bg-background border rounded-md px-3 py-2 text-sm focus:outline-none focus:ring-1 transition-all",
-                    errors.lastName ? "border-red-500 focus:ring-red-500/50 animate-shake" : "border-border focus:ring-primary"
+                    fieldStateClass(validation.getState("lastName")),
+                    validation.getState("lastName") === "invalid" && "animate-shake"
                   )}
                   placeholder="Ex: Kamga"
                 />
-                {errors.lastName && <p className="text-xs text-red-500">{errors.lastName}</p>}
+                <FieldError message={validation.getError("lastName")} />
               </div>
               {!editingStudent && (
                 <div className="space-y-1.5">
@@ -540,15 +569,17 @@ export default function StudentsPage() {
                   value={formData.contact}
                   onChange={(e) => {
                     setFormData({ ...formData, contact: e.target.value });
-                    if (errors.contact) setErrors({ ...errors, contact: '' });
+                    validation.markDirty("contact");
                   }}
+                  {...validation.inputProps("contact")}
                   className={cn(
                     "w-full bg-background border rounded-md px-3 py-2 text-sm focus:outline-none focus:ring-1 transition-all",
-                    errors.contact ? "border-red-500 focus:ring-red-500/50 animate-shake" : "border-border focus:ring-primary"
+                    fieldStateClass(validation.getState("contact")),
+                    validation.getState("contact") === "invalid" && "animate-shake"
                   )}
                   placeholder="Ex: +237..."
                 />
-                {errors.contact && <p className="text-xs text-red-500">{errors.contact}</p>}
+                <FieldError message={validation.getError("contact")} />
               </div>
             </div>
           </div>
@@ -565,14 +596,15 @@ export default function StudentsPage() {
                   value={formData.formationId}
                   onChange={(val) => {
                     setFormData({ ...formData, formationId: val, classId: '' });
-                    if (errors.formationId) setErrors({ ...errors, formationId: '' });
+                    validation.markChanged("formationId");
                   }}
+                  onBlur={() => validation.markTouched("formationId")}
+                  validationState={editingStudent ? "idle" : validation.getState("formationId")}
                   placeholder="Sélectionner une formation"
                   disabled={!!editingStudent}
                   options={formations.map(f => ({ label: f.name, value: f.id }))}
-                  className={errors.formationId ? "border-red-500 animate-shake" : ""}
                 />
-                {errors.formationId && <p className="text-xs text-red-500">{errors.formationId}</p>}
+                <FieldError message={validation.getError("formationId")} />
               </div>
               <div className="space-y-1.5">
                 <label className="text-xs font-medium text-muted-foreground">Classe</label>
@@ -580,8 +612,10 @@ export default function StudentsPage() {
                   value={formData.classId}
                   onChange={(val) => {
                     setFormData({ ...formData, classId: val });
-                    if (errors.classId) setErrors({ ...errors, classId: '' });
+                    validation.markChanged("classId");
                   }}
+                  onBlur={() => validation.markTouched("classId")}
+                  validationState={validation.getState("classId")}
                   placeholder="Sélectionner une classe"
                   disabled={!formData.formationId}
                   options={classes
@@ -592,9 +626,8 @@ export default function StudentsPage() {
                     })
                     .map(c => ({ label: c.name, value: c.id }))
                   }
-                  className={errors.classId ? "border-red-500 animate-shake" : ""}
                 />
-                {errors.classId && <p className="text-xs text-red-500">{errors.classId}</p>}
+                <FieldError message={validation.getError("classId")} />
               </div>
               {!editingStudent && (
                 <div className="space-y-1.5">
@@ -628,6 +661,8 @@ export default function StudentsPage() {
                 <DatePicker
                   disablePastDates={!editingStudent}
                   value={formData.enrollmentDate ? new Date(formData.enrollmentDate) : undefined}
+                  validationState={validation.getState("enrollmentDate")}
+                  onBlur={() => validation.markTouched("enrollmentDate")}
                   onChange={(d) => {
                     if (d) {
                       const localDate = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
@@ -635,15 +670,17 @@ export default function StudentsPage() {
                     } else {
                       setFormData({ ...formData, enrollmentDate: '' });
                     }
+                    validation.markChanged("enrollmentDate");
                   }}
                 />
+                <FieldError message={validation.getError("enrollmentDate")} />
               </div>
 
               {!editingStudent && formData.classId && (
                 <div className="sm:col-span-2 pt-4 border-t border-border mt-2 space-y-4">
                   <div className="flex items-center justify-between">
                     <span className="text-sm font-medium text-foreground">Configuration du paiement</span>
-                    <span className="text-sm font-semibold text-primary bg-primary/10 px-3 py-1 rounded-full">Coût total : {formatCurrency(totalCost)}</span>
+                    <span className="text-sm font-semibold text-primary bg-primary-soft px-3 py-1 rounded-full">Coût total : {formatCurrency(totalCost)}</span>
                   </div>
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -655,11 +692,13 @@ export default function StudentsPage() {
                           value={formData.registrationFee}
                           onChange={(e) => {
                             setFormData({ ...formData, registrationFee: e.target.value });
-                            if (errors.registrationFee) setErrors({ ...errors, registrationFee: '' });
+                            validation.markDirty("registrationFee");
                           }}
+                          {...validation.inputProps("registrationFee")}
                           className={cn(
                             "w-full bg-background border rounded-md pl-3 pr-16 py-2 text-sm focus:outline-none focus:ring-1 transition-all",
-                            errors.registrationFee ? "border-red-500 focus:ring-red-500/50 animate-shake" : "border-border focus:ring-primary"
+                            fieldStateClass(validation.getState("registrationFee")),
+                            validation.getState("registrationFee") === "invalid" && "animate-shake"
                           )}
                           placeholder="Montant payé aujourd'hui"
                           min="0"
@@ -669,7 +708,7 @@ export default function StudentsPage() {
                           <span className="text-xs text-muted-foreground font-medium">FCFA</span>
                         </div>
                       </div>
-                      {errors.registrationFee && <p className="text-xs text-red-500">{errors.registrationFee}</p>}
+                      <FieldError message={validation.getError("registrationFee")} />
                     </div>
                     <div className="space-y-1.5">
                       <label className="text-xs font-medium text-muted-foreground">Mode de paiement</label>
@@ -690,11 +729,19 @@ export default function StudentsPage() {
                       <input
                         type="number"
                         value={formData.installmentsCount}
-                        onChange={(e) => setFormData({ ...formData, installmentsCount: e.target.value })}
-                        className="w-full bg-background border border-border rounded-md px-3 py-2 text-sm focus:outline-none focus:ring-1 focus:ring-primary"
+                        onChange={(e) => {
+                          setFormData({ ...formData, installmentsCount: e.target.value });
+                          validation.markDirty("installmentsCount");
+                        }}
+                        {...validation.inputProps("installmentsCount")}
+                        className={cn(
+                          "w-full bg-background border rounded-md px-3 py-2 text-sm focus:outline-none focus:ring-1 transition-all",
+                          fieldStateClass(validation.getState("installmentsCount"))
+                        )}
                         min="1"
                         max="12"
                       />
+                      <FieldError message={validation.getError("installmentsCount")} />
                     </div>
 
                     <div className="space-y-1.5">

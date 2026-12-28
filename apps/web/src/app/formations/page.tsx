@@ -1,11 +1,12 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useMemo, useState } from "react";
 import { Plus, Edit, Search, X, Check, MoreHorizontal, Trash2, Lock } from "lucide-react";
 import { formatCurrency, cn } from "@/lib/utils";
 import { Modal } from "@/components/ui/modal";
 import { Badge } from "@/components/ui/badge";
 import { Select } from "@/components/ui/select";
+import { FieldError } from "@/components/ui/field-feedback";
 import { TableSkeleton } from "@/components/ui/skeleton";
 import { useFormations, createFormation, updateFormation, deleteFormation, renameFormationLevel } from "@/lib/hooks/useFormations";
 import { useCenters } from "@/lib/hooks/useCenters";
@@ -15,6 +16,13 @@ import { FormationCentersField, defaultFormationCenters } from "@/components/for
 import { useDebouncedValue } from "@/lib/hooks/useDebouncedValue";
 import { ApiClientError } from "@/lib/api/client";
 import { useUIStore } from "@/lib/store/useUIStore";
+import {
+  fieldStateClass,
+  useLiveValidation,
+  validateNonNegativeNumber,
+  validatePositiveInt,
+  validateRequired,
+} from "@/lib/validation/liveField";
 import type { FormationDTO } from "@/lib/api/types";
 
 export default function FormationsPage() {
@@ -32,7 +40,6 @@ export default function FormationsPage() {
 
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingFormation, setEditingFormation] = useState<FormationDTO | null>(null);
-  const [errors, setErrors] = useState<Record<string, string>>({});
   const [selectedFormationId, setSelectedFormationId] = useState<string | null>(null);
   const [openDropdownId, setOpenDropdownId] = useState<string | null>(null);
   const [formationToDelete, setFormationToDelete] = useState<FormationDTO | null>(null);
@@ -51,6 +58,22 @@ export default function FormationsPage() {
     status: "actif",
     centerIds: [] as string[],
   });
+
+  const formRules = useMemo(
+    () => ({
+      name: (v: string) => validateRequired(v, "Veuillez renseigner le nom de la formation."),
+      duration: (v: string) => validatePositiveInt(v, { requiredMessage: "La durée est requise.", invalidMessage: "Durée invalide." }),
+      totalCost: (v: string) =>
+        validateNonNegativeNumber(v, { requiredMessage: "Le coût total est requis.", invalidMessage: "Coût total invalide." }),
+      levelCount: (v: string, all: typeof formData) =>
+        all.hasLevels
+          ? validatePositiveInt(v, { requiredMessage: "Le nombre de niveaux est requis.", invalidMessage: "Nombre de niveaux invalide." })
+          : "",
+      centerIds: (v: string[]) => (v.length === 0 ? "Veuillez choisir au moins un centre." : ""),
+    }),
+    []
+  );
+  const validation = useLiveValidation(formData, formRules);
 
   // Effectifs de la formation dépliée, chargés uniquement à la demande (évite de charger
   // tous les étudiants de l'organisation au premier rendu de la page).
@@ -78,7 +101,7 @@ export default function FormationsPage() {
       status: "actif",
       centerIds: defaultFormationCenters(centers),
     });
-    setErrors({});
+    validation.reset();
     setIsModalOpen(true);
   };
 
@@ -93,24 +116,14 @@ export default function FormationsPage() {
       status: f.status || "actif",
       centerIds: f.centers.map((c) => c.id),
     });
-    setErrors({});
+    validation.reset();
     setIsModalOpen(true);
   };
 
   const handleFormSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
 
-    const newErrors: Record<string, string> = {};
-    if (!formData.name.trim()) newErrors.name = "Veuillez renseigner le nom de la formation.";
-    if (!formData.duration || parseInt(formData.duration) <= 0) newErrors.duration = "Durée invalide.";
-    if (!formData.totalCost || parseInt(formData.totalCost) < 0) newErrors.totalCost = "Coût total invalide.";
-    if (formData.hasLevels && (!formData.levelCount || parseInt(formData.levelCount) <= 0)) newErrors.levelCount = "Nombre de niveaux invalide.";
-    if (formData.centerIds.length === 0) newErrors.centerIds = "Veuillez choisir au moins un centre.";
-
-    if (Object.keys(newErrors).length > 0) {
-      setErrors(newErrors);
-      return;
-    }
+    if (!validation.validateAll()) return;
 
     const levelCount = formData.hasLevels && formData.levelCount ? parseInt(formData.levelCount) : undefined;
 
@@ -385,7 +398,7 @@ export default function FormationsPage() {
         onClose={() => !isSubmitting && setIsModalOpen(false)}
         title={editingFormation ? "Éditer la formation" : "Créer une formation"}
       >
-        <form onSubmit={handleFormSubmit} className="space-y-4 pt-2">
+        <form onSubmit={handleFormSubmit} className="space-y-4 pt-2" noValidate data-live-form="true">
           <div className="space-y-2">
             <label className="text-sm font-medium">Nom de la formation</label>
             <input
@@ -393,15 +406,17 @@ export default function FormationsPage() {
               value={formData.name}
               onChange={(e) => {
                 setFormData({ ...formData, name: e.target.value });
-                if (errors.name) setErrors({ ...errors, name: '' });
+                validation.markDirty("name");
               }}
+              {...validation.inputProps("name")}
               className={cn(
-                "w-full p-2 border rounded-md bg-background focus:outline-none focus:ring-2 transition-all text-sm",
-                errors.name ? "border-red-500 focus:ring-red-500/50 animate-shake" : "border-border focus:ring-primary/50"
+                "w-full p-2 border rounded-md bg-background focus:outline-none focus:ring-1 transition-all text-sm",
+                fieldStateClass(validation.getState("name")),
+                validation.getState("name") === "invalid" && "animate-shake"
               )}
               placeholder="Ex: Formation Fullstack"
             />
-            {errors.name && <p className="text-xs text-red-500 mt-1">{errors.name}</p>}
+            <FieldError message={validation.getError("name")} />
           </div>
 
           <div className="grid grid-cols-2 gap-4">
@@ -412,15 +427,17 @@ export default function FormationsPage() {
                 value={formData.duration}
                 onChange={(e) => {
                   setFormData({ ...formData, duration: e.target.value });
-                  if (errors.duration) setErrors({ ...errors, duration: '' });
+                  validation.markDirty("duration");
                 }}
+                {...validation.inputProps("duration")}
                 className={cn(
-                  "w-full p-2 border rounded-md bg-background focus:outline-none focus:ring-2 transition-all text-sm",
-                  errors.duration ? "border-red-500 focus:ring-red-500/50 animate-shake" : "border-border focus:ring-primary/50"
+                  "w-full p-2 border rounded-md bg-background focus:outline-none focus:ring-1 transition-all text-sm",
+                  fieldStateClass(validation.getState("duration")),
+                  validation.getState("duration") === "invalid" && "animate-shake"
                 )}
                 placeholder="Ex: 9"
               />
-              {errors.duration && <p className="text-xs text-red-500 mt-1">{errors.duration}</p>}
+              <FieldError message={validation.getError("duration")} />
             </div>
 
             <div className="space-y-2">
@@ -430,15 +447,17 @@ export default function FormationsPage() {
                 value={formData.totalCost}
                 onChange={(e) => {
                   setFormData({ ...formData, totalCost: e.target.value });
-                  if (errors.totalCost) setErrors({ ...errors, totalCost: '' });
+                  validation.markDirty("totalCost");
                 }}
+                {...validation.inputProps("totalCost")}
                 min="0"
                 className={cn(
-                  "w-full p-2 border rounded-md bg-background focus:outline-none focus:ring-2 transition-all text-sm",
-                  errors.totalCost ? "border-red-500 focus:ring-red-500/50 animate-shake" : "border-border focus:ring-primary/50"
+                  "w-full p-2 border rounded-md bg-background focus:outline-none focus:ring-1 transition-all text-sm",
+                  fieldStateClass(validation.getState("totalCost")),
+                  validation.getState("totalCost") === "invalid" && "animate-shake"
                 )}
               />
-              {errors.totalCost && <p className="text-xs text-red-500 mt-1">{errors.totalCost}</p>}
+              <FieldError message={validation.getError("totalCost")} />
             </div>
           </div>
 
@@ -446,10 +465,11 @@ export default function FormationsPage() {
             centers={centers}
             value={formData.centerIds}
             locked={isCenterLocked}
-            error={errors.centerIds}
+            error={validation.getError("centerIds")}
+            validationState={validation.getState("centerIds")}
             onChange={(centerIds) => {
               setFormData({ ...formData, centerIds });
-              if (errors.centerIds) setErrors({ ...errors, centerIds: '' });
+              validation.markChanged("centerIds");
             }}
           />
 
@@ -468,8 +488,12 @@ export default function FormationsPage() {
           <div className="flex items-center gap-2 pt-2">
             <input
               type="checkbox"
+              data-live-managed="true"
               checked={formData.hasLevels}
-              onChange={e => setFormData({ ...formData, hasLevels: e.target.checked })}
+              onChange={e => {
+                setFormData({ ...formData, hasLevels: e.target.checked });
+                validation.markChanged("hasLevels");
+              }}
               id="has_levels"
               className="w-4 h-4 rounded border-border text-primary focus:ring-primary"
             />
@@ -484,15 +508,17 @@ export default function FormationsPage() {
                 value={formData.levelCount}
                 onChange={(e) => {
                   setFormData({ ...formData, levelCount: e.target.value });
-                  if (errors.levelCount) setErrors({ ...errors, levelCount: '' });
+                  validation.markDirty("levelCount");
                 }}
+                {...validation.inputProps("levelCount")}
                 min="1"
                 className={cn(
-                  "w-full p-2 border rounded-md bg-background focus:outline-none focus:ring-2 transition-all text-sm",
-                  errors.levelCount ? "border-red-500 focus:ring-red-500/50 animate-shake" : "border-border focus:ring-primary/50"
+                  "w-full p-2 border rounded-md bg-background focus:outline-none focus:ring-1 transition-all text-sm",
+                  fieldStateClass(validation.getState("levelCount")),
+                  validation.getState("levelCount") === "invalid" && "animate-shake"
                 )}
               />
-              {errors.levelCount && <p className="text-xs text-red-500 mt-1">{errors.levelCount}</p>}
+              <FieldError message={validation.getError("levelCount")} />
             </div>
           )}
 

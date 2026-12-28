@@ -1,11 +1,22 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useMemo, useState } from "react";
 import { Modal } from "@/components/ui/modal";
+import { PasswordInput } from "@/components/ui/password-input";
+import { FieldError } from "@/components/ui/field-feedback";
 import { apiFetch, ApiClientError } from "@/lib/api/client";
 import { useUIStore } from "@/lib/store/useUIStore";
-import { Building2, Mail, Phone, MapPin, Key, Loader2, Eye, EyeOff } from "lucide-react";
+import {
+  useLiveValidation,
+  validateContact,
+  validateEmail,
+  validateMinLength,
+  validateRequired,
+} from "@/lib/validation/liveField";
+import { Building2, Mail, Phone, MapPin, Key, Loader2 } from "lucide-react";
 import useSWR from "swr";
+
+const ORG_MODAL_OPTIONAL = ["email", "phone", "address"] as const;
 
 interface OrganizationModalProps {
   isOpen: boolean;
@@ -41,7 +52,45 @@ export function OrganizationModal({
   const [adminPassword, setAdminPassword] = useState("");
   const [adminMatricule, setAdminMatricule] = useState("");
   const [isMatriculeManual, setIsMatriculeManual] = useState(false);
-  const [showPassword, setShowPassword] = useState(false);
+
+  const formValues = useMemo(
+    () => ({
+      name,
+      email,
+      phone,
+      address,
+      plan,
+      adminFirstName,
+      adminLastName,
+      adminEmail,
+      adminMatricule,
+      adminPassword,
+    }),
+    [name, email, phone, address, plan, adminFirstName, adminLastName, adminEmail, adminMatricule, adminPassword]
+  );
+
+  const formRules = useMemo(
+    () => ({
+      name: (v: string) => validateRequired(v, "Le nom de l'organisation est requis."),
+      email: (v: string) => validateEmail(v, { required: false }),
+      phone: (v: string) => validateContact(v, { required: false }),
+      address: () => "",
+      plan: (v: string) => (isEditing ? "" : validateRequired(v, "Veuillez sélectionner une formule.")),
+      adminFirstName: (v: string) => (isEditing ? "" : validateRequired(v, "Le prénom est requis.")),
+      adminLastName: (v: string) => (isEditing ? "" : validateRequired(v, "Le nom est requis.")),
+      adminEmail: (v: string) => (isEditing ? "" : validateEmail(v)),
+      adminMatricule: (v: string) => (isEditing ? "" : validateRequired(v, "Le matricule est requis.")),
+      adminPassword: (v: string) =>
+        isEditing
+          ? ""
+          : validateMinLength(v, 8, {
+              requiredMessage: "Le mot de passe initial est requis.",
+              minMessage: "8 caractères minimum.",
+            }),
+    }),
+    [isEditing]
+  );
+  const validation = useLiveValidation(formValues, formRules, { optionalFields: ORG_MODAL_OPTIONAL });
 
   // Auto-fill matricule
   React.useEffect(() => {
@@ -69,6 +118,7 @@ export function OrganizationModal({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!validation.validateAll()) return;
     setIsLoading(true);
     setErrorMsg("");
 
@@ -139,7 +189,7 @@ export function OrganizationModal({
       onClose={onClose}
       title={isEditing ? "Modifier l'Organisation" : "Créer une Nouvelle Organisation"}
     >
-      <form onSubmit={handleSubmit} className="space-y-4">
+      <form onSubmit={handleSubmit} className="space-y-4" noValidate data-live-form="true">
         {errorMsg && (
           <div className="p-3 text-xs text-destructive bg-destructive/10 border border-destructive/20 rounded-lg">
             {errorMsg}
@@ -156,11 +206,16 @@ export function OrganizationModal({
               type="text"
               required
               value={name}
-              onChange={(e) => setName(e.target.value)}
+              onChange={(e) => {
+                setName(e.target.value);
+                validation.markDirty("name");
+              }}
+              {...validation.inputProps("name")}
               placeholder="Ex: Institut Africain de Technologie"
               className="w-full pl-9 pr-3 py-2 bg-background border border-border rounded-lg text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:border-primary"
             />
           </div>
+          <FieldError message={validation.getError("name")} />
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -171,11 +226,16 @@ export function OrganizationModal({
               <input
                 type="email"
                 value={email}
-                onChange={(e) => setEmail(e.target.value)}
+                onChange={(e) => {
+                  setEmail(e.target.value);
+                  validation.markDirty("email");
+                }}
+                {...validation.inputProps("email")}
                 placeholder="contact@iat.com"
                 className="w-full pl-9 pr-3 py-2 bg-background border border-border rounded-lg text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:border-primary"
               />
             </div>
+            <FieldError message={validation.getError("email")} />
           </div>
 
           <div className="space-y-1">
@@ -185,11 +245,16 @@ export function OrganizationModal({
               <input
                 type="text"
                 value={phone}
-                onChange={(e) => setPhone(e.target.value)}
+                onChange={(e) => {
+                  setPhone(e.target.value);
+                  validation.markDirty("phone");
+                }}
+                {...validation.inputProps("phone")}
                 placeholder="+237 6XX XXX XXX"
                 className="w-full pl-9 pr-3 py-2 bg-background border border-border rounded-lg text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:border-primary"
               />
             </div>
+            <FieldError message={validation.getError("phone")} />
           </div>
         </div>
 
@@ -200,7 +265,11 @@ export function OrganizationModal({
             <input
               type="text"
               value={address}
-              onChange={(e) => setAddress(e.target.value)}
+              onChange={(e) => {
+                setAddress(e.target.value);
+                validation.markDirty("address");
+              }}
+              {...validation.inputProps("address")}
               placeholder="Douala, Bonamoussadi"
               className="w-full pl-9 pr-3 py-2 bg-background border border-border rounded-lg text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:border-primary"
             />
@@ -212,7 +281,11 @@ export function OrganizationModal({
             <label className="text-xs font-semibold text-foreground">Formule d’Abonnement *</label>
             <select
               value={plan}
-              onChange={(e) => setPlan(e.target.value)}
+              onChange={(e) => {
+                setPlan(e.target.value);
+                validation.markChanged("plan");
+              }}
+              {...validation.inputProps("plan")}
               className="w-full px-3 py-2 bg-background border border-border rounded-lg text-sm text-foreground focus:outline-none focus:border-primary"
               required
             >
@@ -221,6 +294,7 @@ export function OrganizationModal({
                 <option key={p.id} value={p.id}>{p.name}</option>
               ))}
             </select>
+            <FieldError message={validation.getError("plan")} />
           </div>
         )}
 
@@ -229,64 +303,88 @@ export function OrganizationModal({
             <h4 className="text-sm font-semibold text-foreground mb-3">Compte Administrateur (Obligatoire)</h4>
             <div className="space-y-3 p-3.5 rounded-xl bg-secondary/40 border border-border animate-in fade-in">
               <div className="grid grid-cols-2 gap-2">
-                <input
-                  type="text"
-                  required
-                  placeholder="Prénom *"
-                  value={adminFirstName}
-                  onChange={(e) => setAdminFirstName(e.target.value)}
-                  className="px-3 py-1.5 bg-background border border-border rounded-lg text-xs text-foreground focus:outline-none focus:border-primary"
-                />
-                <input
-                  type="text"
-                  required
-                  placeholder="Nom *"
-                  value={adminLastName}
-                  onChange={(e) => setAdminLastName(e.target.value)}
-                  className="px-3 py-1.5 bg-background border border-border rounded-lg text-xs text-foreground focus:outline-none focus:border-primary"
-                />
+                <div>
+                  <input
+                    type="text"
+                    required
+                    placeholder="Prénom *"
+                    value={adminFirstName}
+                    onChange={(e) => {
+                      setAdminFirstName(e.target.value);
+                      validation.markDirty("adminFirstName");
+                    }}
+                    {...validation.inputProps("adminFirstName")}
+                    className="w-full px-3 py-1.5 bg-background border border-border rounded-lg text-xs text-foreground focus:outline-none focus:border-primary"
+                  />
+                  <FieldError message={validation.getError("adminFirstName")} />
+                </div>
+                <div>
+                  <input
+                    type="text"
+                    required
+                    placeholder="Nom *"
+                    value={adminLastName}
+                    onChange={(e) => {
+                      setAdminLastName(e.target.value);
+                      validation.markDirty("adminLastName");
+                    }}
+                    {...validation.inputProps("adminLastName")}
+                    className="w-full px-3 py-1.5 bg-background border border-border rounded-lg text-xs text-foreground focus:outline-none focus:border-primary"
+                  />
+                  <FieldError message={validation.getError("adminLastName")} />
+                </div>
               </div>
 
               <div className="grid grid-cols-2 gap-2">
-                <input
-                  type="email"
-                  required
-                  placeholder="Email de connexion *"
-                  value={adminEmail}
-                  onChange={(e) => setAdminEmail(e.target.value)}
-                  className="w-full px-3 py-1.5 bg-background border border-border rounded-lg text-xs text-foreground focus:outline-none focus:border-primary"
-                />
-                
-                <input
-                  type="text"
-                  required
-                  placeholder="Matricule *"
-                  value={adminMatricule}
-                  onChange={(e) => {
-                    setAdminMatricule(e.target.value);
-                    setIsMatriculeManual(true);
-                  }}
-                  className="w-full px-3 py-1.5 bg-background border border-border rounded-lg text-xs text-foreground focus:outline-none focus:border-primary"
-                />
+                <div>
+                  <input
+                    type="email"
+                    required
+                    placeholder="Email de connexion *"
+                    value={adminEmail}
+                    onChange={(e) => {
+                      setAdminEmail(e.target.value);
+                      validation.markDirty("adminEmail");
+                    }}
+                    {...validation.inputProps("adminEmail")}
+                    className="w-full px-3 py-1.5 bg-background border border-border rounded-lg text-xs text-foreground focus:outline-none focus:border-primary"
+                  />
+                  <FieldError message={validation.getError("adminEmail")} />
+                </div>
+                <div>
+                  <input
+                    type="text"
+                    required
+                    placeholder="Matricule *"
+                    value={adminMatricule}
+                    onChange={(e) => {
+                      setAdminMatricule(e.target.value);
+                      setIsMatriculeManual(true);
+                      validation.markDirty("adminMatricule");
+                    }}
+                    {...validation.inputProps("adminMatricule")}
+                    className="w-full px-3 py-1.5 bg-background border border-border rounded-lg text-xs text-foreground focus:outline-none focus:border-primary"
+                  />
+                  <FieldError message={validation.getError("adminMatricule")} />
+                </div>
               </div>
 
-              <div className="relative">
-                <Key className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
-                <input
-                  type={showPassword ? "text" : "password"}
+              <div>
+                <PasswordInput
                   required
+                  autoComplete="new-password"
+                  leftIcon={<Key className="w-3.5 h-3.5" />}
                   placeholder="Mot de passe initial *"
                   value={adminPassword}
-                  onChange={(e) => setAdminPassword(e.target.value)}
-                  className="w-full pl-9 pr-9 py-1.5 bg-background border border-border rounded-lg text-xs text-foreground focus:outline-none focus:border-primary"
+                  onChange={(e) => {
+                    setAdminPassword(e.target.value);
+                    validation.markDirty("adminPassword");
+                  }}
+                  onBlur={() => validation.markTouched("adminPassword")}
+                  validationState={validation.getState("adminPassword")}
+                  className="py-1.5 text-xs rounded-lg"
                 />
-                <button
-                  type="button"
-                  onClick={() => setShowPassword(!showPassword)}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground transition-colors"
-                >
-                  {showPassword ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
-                </button>
+                <FieldError message={validation.getError("adminPassword")} />
               </div>
             </div>
           </div>

@@ -14,6 +14,7 @@ import {
   Building,
   Users as UsersIcon,
   BarChart3,
+  Briefcase,
   LogOut,
   type LucideIcon,
 } from "lucide-react";
@@ -34,6 +35,7 @@ const gestionItems: NavItem[] = [
   { name: "Étudiants", href: "/students", icon: GraduationCap, resource: "students" },
   { name: "Formations", href: "/formations", icon: Layers, resource: "formations" },
   { name: "Classes", href: "/classes", icon: Users, resource: "classes" },
+  { name: "Personnel", href: "/staff", icon: Briefcase, resource: null },
 ];
 
 const financesItems: NavItem[] = [

@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect, useRef, Suspense } from "react";
+import React, { useMemo, useState, useEffect, useRef, Suspense } from "react";
 import Image from "next/image";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { Upload, Building2, Save, User as UserIcon, CreditCard, FileSpreadsheet } from "lucide-react";
@@ -13,8 +13,19 @@ import { SubscriptionSettings } from "@/components/settings/SubscriptionSettings
 import { RoleSettings } from "@/components/settings/RoleSettings";
 import { ConfigurationSettings } from "@/components/settings/ConfigurationSettings";
 import { PasswordInput } from "@/components/ui/password-input";
+import { FieldError } from "@/components/ui/field-feedback";
+import {
+  fieldStateClass,
+  useLiveValidation,
+  validateContact,
+  validateEmail,
+  validateMinLength,
+  validateRequired,
+} from "@/lib/validation/liveField";
 import { Palette, Shield } from "lucide-react";
 import { AppearanceSettings } from "@/components/settings/AppearanceSettings";
+
+const ORG_OPTIONAL_FIELDS = ["email", "phone", "address"] as const;
 
 type Tab = "profile" | "organization" | "appearance" | "roles" | "subscription" | "configuration";
 
@@ -56,7 +67,6 @@ function SettingsContent() {
     setActiveTab(tab);
     router.replace(`${pathname}?tab=${tab}`, { scroll: false });
   };
-  const [errors, setErrors] = useState<Record<string, string>>({});
   const [isSubmittingProfile, setIsSubmittingProfile] = useState(false);
   const [isSubmittingOrg, setIsSubmittingOrg] = useState(false);
   const [isSubmittingPassword, setIsSubmittingPassword] = useState(false);
@@ -80,6 +90,44 @@ function SettingsContent() {
     avatarUrl: "",
   });
   const [passwordFormData, setPasswordFormData] = useState({ currentPassword: "", newPassword: "" });
+
+  const userRules = useMemo(
+    () => ({
+      firstName: (v: string) => validateRequired(v, "Veuillez renseigner votre prénom."),
+      lastName: (v: string) => validateRequired(v, "Veuillez renseigner votre nom."),
+      email: (v: string) => validateEmail(v),
+    }),
+    []
+  );
+  const userValidation = useLiveValidation(userFormData, userRules);
+
+  const orgRules = useMemo(
+    () => ({
+      name: (v: string) => validateRequired(v, "Veuillez renseigner le nom de l'organisation."),
+      email: (v: string) => validateEmail(v, { required: false }),
+      phone: (v: string) => validateContact(v, { required: false }),
+      address: () => "",
+    }),
+    []
+  );
+  const orgValidation = useLiveValidation(orgFormData, orgRules, { optionalFields: ORG_OPTIONAL_FIELDS });
+
+  const passwordRules = useMemo(
+    () => ({
+      currentPassword: (v: string) => validateRequired(v, "Veuillez saisir votre mot de passe actuel."),
+      newPassword: (v: string, all: typeof passwordFormData) => {
+        const base = validateMinLength(v, 8, {
+          requiredMessage: "Veuillez saisir un nouveau mot de passe.",
+          minMessage: "8 caractères minimum.",
+        });
+        if (base) return base;
+        if (v === all.currentPassword) return "Doit être différent du mot de passe actuel.";
+        return "";
+      },
+    }),
+    []
+  );
+  const passwordValidation = useLiveValidation(passwordFormData, passwordRules);
 
   useEffect(() => {
     if (organization) {
@@ -128,11 +176,7 @@ function SettingsContent() {
 
   const handleOrgSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!orgFormData.name.trim()) {
-      setErrors({ orgName: "Veuillez renseigner le nom de l'organisation." });
-      return;
-    }
-    setErrors({});
+    if (!orgValidation.validateAll()) return;
     setIsSubmittingOrg(true);
     try {
       await updateOrganization({
@@ -142,6 +186,7 @@ function SettingsContent() {
         address: orgFormData.address || null,
         logoUrl: orgFormData.logoUrl || null,
       });
+      orgValidation.reset();
       showToast("Paramètres d'organisation enregistrés avec succès.");
     } catch (err) {
       showToast(err instanceof ApiClientError ? err.message : "Une erreur est survenue.", "error");
@@ -152,16 +197,7 @@ function SettingsContent() {
 
   const handleUserSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-
-    const newErrors: Record<string, string> = {};
-    if (!userFormData.firstName.trim()) newErrors.firstName = "Veuillez renseigner votre prénom.";
-    if (!userFormData.lastName.trim()) newErrors.lastName = "Veuillez renseigner votre nom.";
-
-    if (Object.keys(newErrors).length > 0) {
-      setErrors(newErrors);
-      return;
-    }
-    setErrors({});
+    if (!userValidation.validateAll()) return;
     setIsSubmittingProfile(true);
     try {
       await updateOwnProfile({
@@ -170,6 +206,7 @@ function SettingsContent() {
         email: userFormData.email,
         avatarUrl: userFormData.avatarUrl || null,
       });
+      userValidation.reset();
       showToast("Profil utilisateur enregistré avec succès.");
     } catch (err) {
       showToast(err instanceof ApiClientError ? err.message : "Une erreur est survenue.", "error");
@@ -179,15 +216,13 @@ function SettingsContent() {
   };
 
   const handlePasswordUpdate = async () => {
-    if (!passwordFormData.currentPassword || !passwordFormData.newPassword) {
-      showToast("Veuillez renseigner le mot de passe actuel et le nouveau.", "error");
-      return;
-    }
+    if (!passwordValidation.validateAll()) return;
     setIsSubmittingPassword(true);
     try {
       await changeOwnPassword(passwordFormData);
       showToast("Mot de passe mis à jour avec succès.");
       setPasswordFormData({ currentPassword: "", newPassword: "" });
+      passwordValidation.reset();
     } catch (err) {
       showToast(err instanceof ApiClientError ? err.message : "Une erreur est survenue.", "error");
     } finally {
@@ -306,7 +341,7 @@ function SettingsContent() {
                 <p className="text-sm text-muted-foreground mt-1">Gérez vos informations personnelles et votre sécurité.</p>
               </div>
 
-              <form onSubmit={handleUserSubmit} className="space-y-8">
+              <form onSubmit={handleUserSubmit} className="space-y-8" noValidate data-live-form="true">
                 <div className="flex items-center gap-6">
                   {userFormData.avatarUrl ? (
                     <div className="relative w-20 h-20 rounded-full overflow-hidden bg-white shadow-sm border border-border">
@@ -342,14 +377,16 @@ function SettingsContent() {
                       value={userFormData.firstName}
                       onChange={(e) => {
                         setUserFormData({...userFormData, firstName: e.target.value});
-                        if (errors.firstName) setErrors({ ...errors, firstName: '' });
+                        userValidation.markDirty("firstName");
                       }}
+                      {...userValidation.inputProps("firstName")}
                       className={cn(
-                        "w-full p-2.5 border rounded-md bg-background focus:outline-none focus:ring-2 transition-all text-sm",
-                        errors.firstName ? "border-red-500 focus:ring-red-500/50 animate-shake" : "border-border focus:ring-primary/50"
+                        "w-full p-2.5 border rounded-md bg-background focus:outline-none focus:ring-1 transition-all text-sm",
+                        fieldStateClass(userValidation.getState("firstName")),
+                        userValidation.getState("firstName") === "invalid" && "animate-shake"
                       )}
                     />
-                    {errors.firstName && <p className="text-xs text-red-500">{errors.firstName}</p>}
+                    <FieldError message={userValidation.getError("firstName")} />
                   </div>
                   <div className="space-y-2">
                     <label className="text-sm font-medium text-foreground">Nom</label>
@@ -358,14 +395,16 @@ function SettingsContent() {
                       value={userFormData.lastName}
                       onChange={(e) => {
                         setUserFormData({...userFormData, lastName: e.target.value});
-                        if (errors.lastName) setErrors({ ...errors, lastName: '' });
+                        userValidation.markDirty("lastName");
                       }}
+                      {...userValidation.inputProps("lastName")}
                       className={cn(
-                        "w-full p-2.5 border rounded-md bg-background focus:outline-none focus:ring-2 transition-all text-sm",
-                        errors.lastName ? "border-red-500 focus:ring-red-500/50 animate-shake" : "border-border focus:ring-primary/50"
+                        "w-full p-2.5 border rounded-md bg-background focus:outline-none focus:ring-1 transition-all text-sm",
+                        fieldStateClass(userValidation.getState("lastName")),
+                        userValidation.getState("lastName") === "invalid" && "animate-shake"
                       )}
                     />
-                    {errors.lastName && <p className="text-xs text-red-500">{errors.lastName}</p>}
+                    <FieldError message={userValidation.getError("lastName")} />
                   </div>
                 </div>
 
@@ -374,10 +413,18 @@ function SettingsContent() {
                   <input
                     type="email"
                     value={userFormData.email}
-                    onChange={e => setUserFormData({...userFormData, email: e.target.value})}
+                    onChange={e => {
+                      setUserFormData({...userFormData, email: e.target.value});
+                      userValidation.markDirty("email");
+                    }}
+                    {...userValidation.inputProps("email")}
                     required
-                    className="w-full p-2.5 border border-border rounded-md bg-background focus:outline-none focus:ring-2 focus:ring-primary/50 transition-all text-sm"
+                    className={cn(
+                      "w-full p-2.5 border rounded-md bg-background focus:outline-none focus:ring-1 transition-all text-sm",
+                      fieldStateClass(userValidation.getState("email"))
+                    )}
                   />
+                  <FieldError message={userValidation.getError("email")} />
                 </div>
 
                 <div className="pt-4 flex justify-end">
@@ -400,26 +447,38 @@ function SettingsContent() {
                   <PasswordInput
                     autoComplete="current-password"
                     value={passwordFormData.currentPassword}
-                    onChange={e => setPasswordFormData({...passwordFormData, currentPassword: e.target.value})}
-                    className="w-full p-2.5 border border-border rounded-md bg-background focus:outline-none focus:ring-2 focus:ring-primary/50 transition-all text-sm"
+                    onChange={e => {
+                      setPasswordFormData({...passwordFormData, currentPassword: e.target.value});
+                      passwordValidation.markDirty("currentPassword");
+                    }}
+                    onBlur={() => passwordValidation.markTouched("currentPassword")}
+                    validationState={passwordValidation.getState("currentPassword")}
+                    className="w-full p-2.5"
                   />
+                  <FieldError message={passwordValidation.getError("currentPassword")} />
                 </div>
                 <div className="space-y-2">
                   <label className="text-sm font-medium text-foreground">Nouveau mot de passe</label>
-                  <div className="flex gap-3">
+                  <div className="flex gap-3 items-start">
                     <div className="flex-1">
-                    <PasswordInput
-                      autoComplete="new-password"
-                      value={passwordFormData.newPassword}
-                      onChange={e => setPasswordFormData({...passwordFormData, newPassword: e.target.value})}
-                      className="p-2.5 border border-border rounded-md bg-background focus:outline-none focus:ring-2 focus:ring-primary/50 transition-all text-sm"
-                    />
+                      <PasswordInput
+                        autoComplete="new-password"
+                        value={passwordFormData.newPassword}
+                        onChange={e => {
+                          setPasswordFormData({...passwordFormData, newPassword: e.target.value});
+                          passwordValidation.markDirty("newPassword");
+                        }}
+                        onBlur={() => passwordValidation.markTouched("newPassword")}
+                        validationState={passwordValidation.getState("newPassword")}
+                        className="p-2.5"
+                      />
+                      <FieldError message={passwordValidation.getError("newPassword")} />
                     </div>
                     <button
                       type="button"
                       disabled={isSubmittingPassword}
                       onClick={handlePasswordUpdate}
-                      className="px-4 py-2 bg-secondary text-foreground text-sm font-medium rounded-md hover:bg-secondary/80 transition-colors whitespace-nowrap disabled:opacity-50"
+                      className="px-4 py-2.5 bg-secondary text-foreground text-sm font-medium rounded-md hover:bg-secondary/80 transition-colors whitespace-nowrap disabled:opacity-50"
                     >
                       {isSubmittingPassword ? "..." : "Modifier le mot de passe"}
                     </button>
@@ -439,7 +498,7 @@ function SettingsContent() {
                 <p className="text-sm text-muted-foreground mt-1">Ces informations seront utilisées sur les reçus et factures.</p>
               </div>
 
-              <form onSubmit={handleOrgSubmit} className="space-y-8">
+              <form onSubmit={handleOrgSubmit} className="space-y-8" noValidate data-live-form="true">
                 <div className="flex flex-col sm:flex-row gap-6 items-start">
                   <div className="flex-shrink-0 flex flex-col items-center gap-3">
                     <div
@@ -480,15 +539,17 @@ function SettingsContent() {
                         value={orgFormData.name}
                         onChange={(e) => {
                           setOrgFormData({...orgFormData, name: e.target.value});
-                          if (errors.orgName) setErrors({ ...errors, orgName: '' });
+                          orgValidation.markDirty("name");
                         }}
+                        {...orgValidation.inputProps("name")}
                         className={cn(
-                          "w-full p-2.5 border rounded-md bg-background focus:outline-none focus:ring-2 transition-all text-sm",
-                          errors.orgName ? "border-red-500 focus:ring-red-500/50 animate-shake" : "border-border focus:ring-primary/50"
+                          "w-full p-2.5 border rounded-md bg-background focus:outline-none focus:ring-1 transition-all text-sm",
+                          fieldStateClass(orgValidation.getState("name")),
+                          orgValidation.getState("name") === "invalid" && "animate-shake"
                         )}
                         placeholder="Ex: Warriors Management"
                       />
-                      {errors.orgName && <p className="text-xs text-red-500">{errors.orgName}</p>}
+                      <FieldError message={orgValidation.getError("name")} />
                     </div>
 
                     <div className="space-y-2">
@@ -496,10 +557,18 @@ function SettingsContent() {
                       <input
                         type="email"
                         value={orgFormData.email}
-                        onChange={e => setOrgFormData({...orgFormData, email: e.target.value})}
-                        className="w-full p-2.5 border border-border rounded-md bg-background focus:outline-none focus:ring-2 focus:ring-primary/50 transition-all text-sm"
+                        onChange={e => {
+                          setOrgFormData({...orgFormData, email: e.target.value});
+                          orgValidation.markDirty("email");
+                        }}
+                        {...orgValidation.inputProps("email")}
+                        className={cn(
+                          "w-full p-2.5 border rounded-md bg-background focus:outline-none focus:ring-1 transition-all text-sm",
+                          fieldStateClass(orgValidation.getState("email"))
+                        )}
                         placeholder="contact@organisation.com"
                       />
+                      <FieldError message={orgValidation.getError("email")} />
                     </div>
                   </div>
                 </div>
@@ -510,10 +579,18 @@ function SettingsContent() {
                     <input
                       type="text"
                       value={orgFormData.phone}
-                      onChange={e => setOrgFormData({...orgFormData, phone: e.target.value})}
-                      className="w-full p-2.5 border border-border rounded-md bg-background focus:outline-none focus:ring-2 focus:ring-primary/50 transition-all text-sm"
+                      onChange={e => {
+                        setOrgFormData({...orgFormData, phone: e.target.value});
+                        orgValidation.markDirty("phone");
+                      }}
+                      {...orgValidation.inputProps("phone")}
+                      className={cn(
+                        "w-full p-2.5 border rounded-md bg-background focus:outline-none focus:ring-1 transition-all text-sm",
+                        fieldStateClass(orgValidation.getState("phone"))
+                      )}
                       placeholder="+237 6XX XXX XXX"
                     />
+                    <FieldError message={orgValidation.getError("phone")} />
                   </div>
 
                   <div className="space-y-2">
@@ -521,8 +598,15 @@ function SettingsContent() {
                     <input
                       type="text"
                       value={orgFormData.address}
-                      onChange={e => setOrgFormData({...orgFormData, address: e.target.value})}
-                      className="w-full p-2.5 border border-border rounded-md bg-background focus:outline-none focus:ring-2 focus:ring-primary/50 transition-all text-sm"
+                      onChange={e => {
+                        setOrgFormData({...orgFormData, address: e.target.value});
+                        orgValidation.markDirty("address");
+                      }}
+                      {...orgValidation.inputProps("address")}
+                      className={cn(
+                        "w-full p-2.5 border rounded-md bg-background focus:outline-none focus:ring-1 transition-all text-sm",
+                        fieldStateClass(orgValidation.getState("address"))
+                      )}
                       placeholder="Bonamoussadi, Douala"
                     />
                   </div>

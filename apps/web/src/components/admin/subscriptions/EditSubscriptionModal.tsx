@@ -1,11 +1,15 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useMemo, useState, useEffect } from "react";
 import useSWR from "swr";
 import { Modal } from "@/components/ui/modal";
+import { FieldError } from "@/components/ui/field-feedback";
 import { apiFetch, ApiClientError } from "@/lib/api/client";
 import { useUIStore } from "@/lib/store/useUIStore";
+import { useLiveValidation } from "@/lib/validation/liveField";
 import { Calendar, Users, Store, Loader2, Info } from "lucide-react";
+
+const SUB_OPTIONAL = ["endDate"] as const;
 
 interface Plan {
   id: string;
@@ -54,6 +58,17 @@ export function EditSubscriptionModal({
   const [isLoading, setIsLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState("");
 
+  const subValues = useMemo(() => ({ planId, status, endDate }), [planId, status, endDate]);
+  const subRules = useMemo(
+    () => ({
+      planId: () => "",
+      status: () => "",
+      endDate: () => "",
+    }),
+    []
+  );
+  const validation = useLiveValidation(subValues, subRules, { optionalFields: SUB_OPTIONAL });
+
   useEffect(() => {
     if (subscription) {
       setPlanId(subscription.planId || "");
@@ -61,11 +76,14 @@ export function EditSubscriptionModal({
       setEndDate(subscription.endDate ? new Date(subscription.endDate).toISOString().split("T")[0] : "");
       setMaxCenters(subscription.maxCenters || 3);
       setMaxStudents(subscription.maxStudents || 200);
+      validation.reset();
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [subscription]);
 
   const handlePlanChange = (newPlanId: string) => {
     setPlanId(newPlanId);
+    validation.markChanged("planId");
     const selectedPlan = plans?.find(p => p.id === newPlanId);
     if (selectedPlan) {
       setMaxCenters(selectedPlan.maxCenters);
@@ -117,7 +135,7 @@ export function EditSubscriptionModal({
       onClose={onClose}
       title={`Abonnement · ${subscription.organization.name}`}
     >
-      <form onSubmit={handleSubmit} className="space-y-4">
+      <form onSubmit={handleSubmit} className="space-y-4" noValidate data-live-form="true">
         {errorMsg && (
           <div className="p-3 text-xs text-rose-300 bg-rose-950/40 border border-rose-800/60 rounded-lg">
             {errorMsg}
@@ -130,6 +148,7 @@ export function EditSubscriptionModal({
             <select
               value={planId}
               onChange={(e) => handlePlanChange(e.target.value)}
+              {...validation.inputProps("planId")}
               className="w-full px-3 py-2 bg-background border border-border rounded-lg text-xs text-foreground focus:outline-none focus:border-primary"
             >
               <option value="" disabled>Sélectionner un plan</option>
@@ -139,13 +158,18 @@ export function EditSubscriptionModal({
                 </option>
               ))}
             </select>
+            <FieldError message={validation.getError("planId")} />
           </div>
 
           <div className="space-y-1">
             <label className="text-xs font-semibold text-foreground">Statut du contrat</label>
             <select
               value={status}
-              onChange={(e) => setStatus(e.target.value)}
+              onChange={(e) => {
+                setStatus(e.target.value);
+                validation.markChanged("status");
+              }}
+              {...validation.inputProps("status")}
               className="w-full px-3 py-2 bg-background border border-border rounded-lg text-xs text-foreground focus:outline-none focus:border-primary"
             >
               <option value="active">Actif</option>
@@ -163,7 +187,11 @@ export function EditSubscriptionModal({
             <input
               type="date"
               value={endDate}
-              onChange={(e) => setEndDate(e.target.value)}
+              onChange={(e) => {
+                setEndDate(e.target.value);
+                validation.markChanged("endDate");
+              }}
+              {...validation.inputProps("endDate")}
               className="w-full pl-9 pr-3 py-2 bg-background border border-border rounded-lg text-xs text-foreground focus:outline-none focus:border-primary"
             />
           </div>

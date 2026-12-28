@@ -1,6 +1,7 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { ChevronDown, Check, X } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { dataValidationAttr, fieldStateClass, type FieldValidationState } from '@/lib/validation/liveField';
 
 interface MultiSelectProps {
   label: string;
@@ -10,20 +11,39 @@ interface MultiSelectProps {
   className?: string;
   icon?: React.ReactNode;
   buttonClassName?: string;
+  validationState?: FieldValidationState;
+  onBlur?: () => void;
 }
 
-export function MultiSelect({ label, options, selectedValues, onChange, className, icon, buttonClassName }: MultiSelectProps) {
+export function MultiSelect({ label, options, selectedValues, onChange, className, icon, buttonClassName, validationState, onBlur }: MultiSelectProps) {
   const [isOpen, setIsOpen] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
+  const isOpenRef = useRef(false);
+  const onBlurRef = useRef(onBlur);
+  onBlurRef.current = onBlur;
+  isOpenRef.current = isOpen;
 
   useEffect(() => {
     const handleClickOutside = (event: MouseEvent) => {
       if (containerRef.current && !containerRef.current.contains(event.target as Node)) {
+        if (isOpenRef.current) {
+          setIsOpen(false);
+          onBlurRef.current?.();
+        }
+      }
+    };
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape' && isOpenRef.current) {
         setIsOpen(false);
+        onBlurRef.current?.();
       }
     };
     document.addEventListener('mousedown', handleClickOutside);
-    return () => document.removeEventListener('mousedown', handleClickOutside);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
   }, []);
 
   const toggleOption = (value: string) => {
@@ -43,10 +63,14 @@ export function MultiSelect({ label, options, selectedValues, onChange, classNam
     <div className={cn("relative", className)} ref={containerRef}>
       <button
         type="button"
+        data-validation={dataValidationAttr(validationState)}
+        aria-invalid={validationState === "invalid" ? true : undefined}
         onClick={() => setIsOpen(!isOpen)}
+        onBlur={() => { if (!isOpen) onBlur?.(); }}
         className={cn(
           "flex items-center justify-between w-full px-3 h-9 text-sm bg-background border rounded-md focus:outline-none focus:ring-1 focus:ring-primary transition-colors",
           isOpen ? "border-primary ring-1 ring-primary" : "border-border",
+          validationState && fieldStateClass(validationState),
           buttonClassName
         )}
       >

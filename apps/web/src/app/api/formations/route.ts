@@ -3,7 +3,7 @@ export const dynamic = 'force-dynamic';
 import { NextResponse } from 'next/server';
 import { withApiRoute } from '@/lib/api/handler';
 import { createFormationSchema } from '@/lib/validation/formations';
-import { regenerateLevels, toFormationDTO } from '@/lib/business/formations';
+import { loadFormationCenters, regenerateLevels, toFormationDTO } from '@/lib/business/formations';
 import { assertOrgCenters } from '@/lib/db/scoped';
 import { parseCenterIds } from '@/lib/api/centerFilter';
 import { formations, formationCenters } from '@/lib/db/schema';
@@ -21,9 +21,8 @@ export const GET = withApiRoute(async (_req, { tx, orgId, scope, searchParams })
   }
   const rows = await tx.select().from(formations).where(and(...filters)).orderBy(asc(formations.name));
   const data = await Promise.all(rows.map(async (formation) => {
-    const links = await tx.select({ centerId: formationCenters.centerId }).from(formationCenters).where(eq(formationCenters.formationId, formation.id));
-    const visibleLinks = scope.formation() === null ? links : links.filter((link) => scope.formation()!.includes(link.centerId));
-    return toFormationDTO({ ...formation, centers: visibleLinks.map((link) => ({ id: link.centerId })), centerCount: links.length });
+    const { centers: formationCenterList, centerCount } = await loadFormationCenters(tx, formation.id, scope);
+    return toFormationDTO({ ...formation, centers: formationCenterList, centerCount });
   }));
   return NextResponse.json({ data });
 }, { permission: { resource: 'formations', action: 'read' } });
@@ -39,6 +38,7 @@ export const POST = withApiRoute(async (req, { tx, orgId, scope }) => {
     organizationId: orgId,
   }).returning();
   await Promise.all(centerIds.map((centerId) => tx.insert(formationCenters).values({ formationId: formation.id, centerId })));
-  const dto = toFormationDTO({ ...formation, centers: centerIds.map((id) => ({ id })), centerCount: centerIds.length });
+  const { centers: formationCenterList, centerCount } = await loadFormationCenters(tx, formation.id, scope);
+  const dto = toFormationDTO({ ...formation, centers: formationCenterList, centerCount });
   return NextResponse.json(dto, { status: 201 });
 }, { permission: { resource: 'formations', action: 'write' } });

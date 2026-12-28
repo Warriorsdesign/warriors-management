@@ -1,10 +1,11 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useMemo, useState } from "react";
 import { Plus, MoreHorizontal, Edit, Trash2, Search, X } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Modal } from "@/components/ui/modal";
 import { Select } from "@/components/ui/select";
+import { FieldError } from "@/components/ui/field-feedback";
 import { TableSkeleton } from "@/components/ui/skeleton";
 import { useClasses, createClass, updateClass, deleteClass } from "@/lib/hooks/useClasses";
 import { useFormations } from "@/lib/hooks/useFormations";
@@ -14,6 +15,12 @@ import { ApiClientError } from "@/lib/api/client";
 import { useUIStore } from "@/lib/store/useUIStore";
 import type { ClassDTO } from "@/lib/api/types";
 import { cn } from "@/lib/utils";
+import {
+  fieldStateClass,
+  useLiveValidation,
+  validatePositiveInt,
+  validateRequired,
+} from "@/lib/validation/liveField";
 
 export default function ClassesPage() {
   const selectedCenterIds = useUIStore((state) => state.selectedCenterIds);
@@ -27,7 +34,6 @@ export default function ClassesPage() {
   const [classToDelete, setClassToDelete] = useState<ClassDTO | null>(null);
   const [openDropdownId, setOpenDropdownId] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
-  const [errors, setErrors] = useState<Record<string, string>>({});
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   const [formData, setFormData] = useState({
@@ -36,6 +42,17 @@ export default function ClassesPage() {
     centerId: "",
     capacity: "30",
   });
+
+  const formRules = useMemo(
+    () => ({
+      name: (v: string) => validateRequired(v, "Veuillez renseigner le nom de la classe."),
+      formationId: (v: string) => validateRequired(v, "Veuillez sélectionner une formation."),
+      centerId: (v: string) => validateRequired(v, "Veuillez sélectionner un centre."),
+      capacity: (v: string) => validatePositiveInt(v, { requiredMessage: "La capacité est requise.", invalidMessage: "Capacité invalide." }),
+    }),
+    []
+  );
+  const validation = useLiveValidation(formData, formRules);
 
   React.useEffect(() => {
     const handleClickOutside = (e: MouseEvent) => {
@@ -54,7 +71,7 @@ export default function ClassesPage() {
       centerId: firstCenterOf(formations[0]?.id),
       capacity: "30",
     });
-    setErrors({});
+    validation.reset();
     setIsModalOpen(true);
   };
 
@@ -66,23 +83,14 @@ export default function ClassesPage() {
       centerId: c.centerId,
       capacity: c.capacity.toString(),
     });
-    setErrors({});
+    validation.reset();
     setIsModalOpen(true);
   };
 
   const handleFormSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
 
-    const newErrors: Record<string, string> = {};
-    if (!formData.name.trim()) newErrors.name = "Veuillez renseigner le nom de la classe.";
-    if (!formData.formationId) newErrors.formationId = "Veuillez sélectionner une formation.";
-    if (!formData.centerId) newErrors.centerId = "Veuillez sélectionner un centre.";
-    if (!formData.capacity || parseInt(formData.capacity) <= 0) newErrors.capacity = "Capacité invalide.";
-
-    if (Object.keys(newErrors).length > 0) {
-      setErrors(newErrors);
-      return;
-    }
+    if (!validation.validateAll()) return;
 
     setIsSubmitting(true);
     try {
@@ -264,7 +272,7 @@ export default function ClassesPage() {
         onClose={() => !isSubmitting && setIsModalOpen(false)}
         title={editingClass ? "Modifier la classe" : "Créer une nouvelle classe"}
       >
-        <form onSubmit={handleFormSubmit} className="space-y-4 pt-2">
+        <form onSubmit={handleFormSubmit} className="space-y-4 pt-2" noValidate data-live-form="true">
           <div className="space-y-2">
             <label className="text-sm font-medium">Nom de la classe</label>
             <input
@@ -272,15 +280,17 @@ export default function ClassesPage() {
               value={formData.name}
               onChange={(e) => {
                 setFormData({ ...formData, name: e.target.value });
-                if (errors.name) setErrors({ ...errors, name: '' });
+                validation.markDirty("name");
               }}
+              {...validation.inputProps("name")}
               className={cn(
-                "w-full p-2 border rounded-md bg-background focus:outline-none focus:ring-2 transition-all text-sm",
-                errors.name ? "border-red-500 focus:ring-red-500/50 animate-shake" : "border-border focus:ring-primary/50"
+                "w-full p-2 border rounded-md bg-background focus:outline-none focus:ring-1 transition-all text-sm",
+                fieldStateClass(validation.getState("name")),
+                validation.getState("name") === "invalid" && "animate-shake"
               )}
               placeholder="Ex: Cohorte 2026 - A"
             />
-            {errors.name && <p className="text-xs text-red-500 mt-1">{errors.name}</p>}
+            <FieldError message={validation.getError("name")} />
           </div>
 
           <div className="space-y-2">
@@ -290,13 +300,15 @@ export default function ClassesPage() {
               value={formData.formationId}
               onChange={(val) => {
                 setFormData({ ...formData, formationId: val, centerId: firstCenterOf(val) });
-                if (errors.formationId) setErrors({ ...errors, formationId: '' });
+                validation.markChanged("formationId");
+                validation.markChanged("centerId");
               }}
+              onBlur={() => validation.markTouched("formationId")}
+              validationState={validation.getState("formationId")}
               placeholder="Sélectionner une formation"
               disabled={!!editingClass}
-              className={errors.formationId ? "border-red-500 animate-shake" : ""}
             />
-            {errors.formationId && <p className="text-xs text-red-500">{errors.formationId}</p>}
+            <FieldError message={validation.getError("formationId")} />
           </div>
 
           <div className="space-y-2">
@@ -306,13 +318,14 @@ export default function ClassesPage() {
               value={formData.centerId}
               onChange={(val) => {
                 setFormData({ ...formData, centerId: val });
-                if (errors.centerId) setErrors({ ...errors, centerId: '' });
+                validation.markChanged("centerId");
               }}
+              onBlur={() => validation.markTouched("centerId")}
+              validationState={validation.getState("centerId")}
               placeholder="Sélectionner un centre"
               disabled={!!editingClass}
-              className={errors.centerId ? "border-red-500 animate-shake" : ""}
             />
-            {errors.centerId && <p className="text-xs text-red-500">{errors.centerId}</p>}
+            <FieldError message={validation.getError("centerId")} />
           </div>
 
           <div className="space-y-2">
@@ -322,15 +335,17 @@ export default function ClassesPage() {
               value={formData.capacity}
               onChange={(e) => {
                 setFormData({ ...formData, capacity: e.target.value });
-                if (errors.capacity) setErrors({ ...errors, capacity: '' });
+                validation.markDirty("capacity");
               }}
+              {...validation.inputProps("capacity")}
               min="1"
               className={cn(
-                "w-full p-2 border rounded-md bg-background focus:outline-none focus:ring-2 transition-all text-sm",
-                errors.capacity ? "border-red-500 focus:ring-red-500/50 animate-shake" : "border-border focus:ring-primary/50"
+                "w-full p-2 border rounded-md bg-background focus:outline-none focus:ring-1 transition-all text-sm",
+                fieldStateClass(validation.getState("capacity")),
+                validation.getState("capacity") === "invalid" && "animate-shake"
               )}
             />
-            {errors.capacity && <p className="text-xs text-red-500 mt-1">{errors.capacity}</p>}
+            <FieldError message={validation.getError("capacity")} />
           </div>
 
           <div className="flex justify-end gap-3 pt-4 border-t border-border mt-6">

@@ -4,6 +4,7 @@ import {
   Receipt, Wallet,
 } from "lucide-react";
 import { Accordion, type AccordionItem } from "./Accordion";
+import { ScrollStepsSection } from "./ScrollStepsSection";
 import { DashboardMockup } from "./DashboardMockup";
 import { LandingMotion, MOTION_BOOTSTRAP } from "./LandingMotion";
 import { SiteFooter, SiteHeader } from "./SiteChrome";
@@ -268,16 +269,7 @@ export function Landing() {
         </section>
 
         {/* 4. Comment ça marche */}
-        <section id="fonctionnement" className="lp-section scroll-mt-20">
-          <div className="lp-wrap lp-grid gap-y-10">
-            <div className="col-span-12 lg:col-span-4">
-              <h2 className="lp-h2" data-reveal>Quatre gestes, les chiffres suivent.</h2>
-            </div>
-            <div className="col-span-12 lg:col-span-8" data-reveal>
-              <Accordion items={HOW} defaultOpen={0} />
-            </div>
-          </div>
-        </section>
+        <ScrollStepsSection id="fonctionnement" heading="Quatre gestes, les chiffres suivent." items={HOW} />
 
         {/* 5. Accès gratuit */}
         <section id="acces-gratuit" className="lp-section scroll-mt-20">

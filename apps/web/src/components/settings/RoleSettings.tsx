@@ -7,7 +7,11 @@ import { useCan } from "@/lib/hooks/useSession";
 import { ApiClientError, revalidateResource } from "@/lib/api/client";
 import { useUIStore } from "@/lib/store/useUIStore";
 import { Modal } from "@/components/ui/modal";
+import { FieldError } from "@/components/ui/field-feedback";
 import { cn } from "@/lib/utils";
+import { useLiveValidation, validateRequired } from "@/lib/validation/liveField";
+
+const ROLE_OPTIONAL_FIELDS = ["description"] as const;
 import { emptyGrants, grantsToRows, studentFinanceLevel, type PermissionGrants } from "@/lib/auth/permissionCatalog";
 import type { StudentFinanceLevel } from "@/lib/auth/permissionCatalog";
 import {
@@ -352,6 +356,22 @@ function RoleEditorModal({
   const { grants } = form;
   const update = (fn: (g: PermissionGrants) => PermissionGrants) => setForm((prev) => ({ ...prev, grants: fn(prev.grants) }));
 
+  const fieldValues = useMemo(() => ({ name: form.name, description: form.description }), [form.name, form.description]);
+  const fieldRules = useMemo(
+    () => ({
+      name: (v: string) => (nameLocked ? "" : validateRequired(v, "Le nom du rôle est requis.")),
+      description: () => "",
+    }),
+    [nameLocked]
+  );
+  const validation = useLiveValidation(fieldValues, fieldRules, { optionalFields: ROLE_OPTIONAL_FIELDS });
+
+  const handleLocalSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!validation.validateAll()) return;
+    onSubmit(e);
+  };
+
   const preview = useMemo(() => menuPreview(grants), [grants]);
   const sensitive = useMemo(() => sensitiveSummary(grants), [grants]);
   const financeLevel = studentFinanceLevel(grants);
@@ -364,7 +384,7 @@ function RoleEditorModal({
       title={editedRole ? `Modifier le rôle ${editedRole.name}` : "Nouveau rôle"}
       className="sm:max-w-5xl"
     >
-      <form onSubmit={onSubmit} className="flex flex-col min-h-0">
+      <form onSubmit={handleLocalSubmit} className="flex flex-col min-h-0" noValidate data-live-form="true">
         <div className="grid grid-cols-1 lg:grid-cols-[1fr_260px] gap-6 overflow-y-auto pt-4 pb-2">
           <div className="space-y-5 min-w-0">
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -374,13 +394,18 @@ function RoleEditorModal({
                   id="role-name"
                   type="text"
                   value={form.name}
-                  onChange={(e) => setForm({ ...form, name: e.target.value })}
+                  onChange={(e) => {
+                    setForm({ ...form, name: e.target.value });
+                    validation.markDirty("name");
+                  }}
+                  {...validation.inputProps("name")}
                   disabled={nameLocked}
                   maxLength={40}
-                  className="w-full p-2.5 border border-border rounded-md bg-background focus:outline-none focus:ring-2 focus:ring-primary/50 text-sm uppercase disabled:opacity-60"
+                  className="w-full p-2.5 border border-border rounded-md bg-background focus:outline-none focus:ring-1 focus:ring-primary text-sm uppercase disabled:opacity-60"
                   placeholder="Ex : GESTIONNAIRE CAISSE"
                   required
                 />
+                <FieldError message={validation.getError("name")} />
                 {nameLocked && <p className="text-[11px] text-muted-foreground">Le nom d&apos;un rôle système ne change pas.</p>}
               </div>
               <div className="space-y-1.5">
@@ -389,9 +414,13 @@ function RoleEditorModal({
                   id="role-description"
                   type="text"
                   value={form.description}
-                  onChange={(e) => setForm({ ...form, description: e.target.value })}
+                  onChange={(e) => {
+                    setForm({ ...form, description: e.target.value });
+                    validation.markDirty("description");
+                  }}
+                  {...validation.inputProps("description")}
                   maxLength={200}
-                  className="w-full p-2.5 border border-border rounded-md bg-background focus:outline-none focus:ring-2 focus:ring-primary/50 text-sm"
+                  className="w-full p-2.5 border border-border rounded-md bg-background focus:outline-none focus:ring-1 focus:ring-primary text-sm"
                   placeholder="Ex : Inscriptions et encaissements au guichet"
                 />
               </div>

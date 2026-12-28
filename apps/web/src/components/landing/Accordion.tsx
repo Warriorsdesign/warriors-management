@@ -43,18 +43,29 @@ function NumBadge({ n, gradientId }: { n: number; gradientId: string }) {
 export function Accordion({
   items,
   defaultOpen = null,
+  openIndex,
+  onOpenChange,
   numbered = true,
   headingLevel = 3,
 }: {
   items: AccordionItem[];
   defaultOpen?: number | null;
+  openIndex?: number | null;
+  onOpenChange?: (index: number | null) => void;
   numbered?: boolean;
   headingLevel?: 3 | 4;
 }) {
-  const [open, setOpen] = useState<number | null>(defaultOpen);
+  const [internalOpen, setInternalOpen] = useState<number | null>(defaultOpen);
+  const isControlled = openIndex !== undefined;
+  const open = isControlled ? openIndex : internalOpen;
   const baseId = useId();
   const gradientBase = baseId.replace(/[^a-zA-Z0-9_-]/g, "");
   const Heading = `h${headingLevel}` as "h3" | "h4";
+
+  const handleToggle = (next: number | null) => {
+    if (isControlled) onOpenChange?.(next);
+    else setInternalOpen(next);
+  };
 
   return (
     <div className="lp-acc">
@@ -71,7 +82,7 @@ export function Accordion({
                 className="lp-acc__trigger"
                 aria-expanded={isOpen}
                 aria-controls={panelId}
-                onClick={() => setOpen(isOpen ? null : i)}
+                onClick={() => handleToggle(isOpen ? null : i)}
               >
                 {numbered && <NumBadge n={i + 1} gradientId={`${gradientBase}-g${i}`} />}
                 <span className="lp-h3" style={{ fontSize: "clamp(1.1rem, 1rem + 0.5vw, 1.35rem)" }}>{item.title}</span>

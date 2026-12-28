@@ -1,6 +1,7 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { ChevronDown, Check } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { dataValidationAttr, fieldStateClass, type FieldValidationState } from '@/lib/validation/liveField';
 
 interface SelectProps {
   options: { label: string; value: string }[];
@@ -10,23 +11,43 @@ interface SelectProps {
   placeholder?: string;
   disabled?: boolean;
   isSearchable?: boolean;
+  validationState?: FieldValidationState;
+  onBlur?: () => void;
 }
 
-export function Select({ options, value, onChange, className, placeholder = "Sélectionner...", disabled = false, isSearchable = false }: SelectProps) {
+export function Select({ options, value, onChange, className, placeholder = "Sélectionner...", disabled = false, isSearchable = false, validationState, onBlur }: SelectProps) {
   const [isOpen, setIsOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const containerRef = useRef<HTMLDivElement>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
+  const isOpenRef = useRef(false);
+  const onBlurRef = useRef(onBlur);
+  onBlurRef.current = onBlur;
+  isOpenRef.current = isOpen;
 
   useEffect(() => {
     const handleClickOutside = (event: MouseEvent) => {
       if (containerRef.current && !containerRef.current.contains(event.target as Node)) {
+        if (isOpenRef.current) {
+          setIsOpen(false);
+          setSearchQuery("");
+          onBlurRef.current?.();
+        }
+      }
+    };
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape' && isOpenRef.current) {
         setIsOpen(false);
         setSearchQuery("");
+        onBlurRef.current?.();
       }
     };
     document.addEventListener('mousedown', handleClickOutside);
-    return () => document.removeEventListener('mousedown', handleClickOutside);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
   }, []);
 
   const selectedOption = options.find(o => o.value === value);
@@ -47,10 +68,14 @@ export function Select({ options, value, onChange, className, placeholder = "Sé
       <button
         type="button"
         disabled={disabled}
+        data-validation={dataValidationAttr(validationState)}
+        aria-invalid={validationState === "invalid" ? true : undefined}
         onClick={() => { if (!disabled) setIsOpen(!isOpen) }}
+        onBlur={() => { if (!isOpen) onBlur?.(); }}
         className={cn(
           "flex items-center justify-between w-full px-3 py-2 text-sm bg-background border rounded-md focus:outline-none focus:ring-1 focus:ring-primary transition-colors",
           isOpen ? "border-primary ring-1 ring-primary" : "border-border",
+          validationState && fieldStateClass(validationState),
           disabled ? "cursor-not-allowed bg-muted/50 text-muted-foreground" : ""
         )}
       >
@@ -91,7 +116,7 @@ export function Select({ options, value, onChange, className, placeholder = "Sé
                     }}
                     className={cn(
                       "flex items-center justify-between px-3 py-2 rounded-sm cursor-pointer text-sm transition-colors",
-                      isSelected ? "bg-primary/10 text-primary font-medium" : "hover:bg-muted text-foreground"
+                      isSelected ? "bg-primary-soft text-primary font-medium" : "hover:bg-muted text-foreground"
                     )}
                   >
                     <span>{option.label}</span>

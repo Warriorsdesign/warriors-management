@@ -1,9 +1,17 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { ArrowLeft, ArrowRight, CheckCircle2, IdCard, Loader2, MailCheck } from "lucide-react";
 import { apiFetch, ApiClientError } from "@/lib/api/client";
 import { PasswordInput } from "@/components/ui/password-input";
+import { FieldError } from "@/components/ui/field-feedback";
+import {
+  useLiveValidation,
+  validateEmail,
+  validateMinLength,
+  validatePhoneDigits,
+  validateRequired,
+} from "@/lib/validation/liveField";
 
 interface RequestCodeResult {
   sent: true;
@@ -38,6 +46,40 @@ export function SignupForm() {
   const [notice, setNotice] = useState("");
   const [result, setResult] = useState<SignupResult | null>(null);
 
+  const formRules = useMemo(
+    () => ({
+      organizationName: (v: string) =>
+        validateMinLength(v, 2, {
+          requiredMessage: "Veuillez renseigner le nom de votre établissement.",
+          minMessage: "Au moins 2 caractères requis.",
+        }),
+      firstName: (v: string) => validateRequired(v, "Le prénom est requis."),
+      lastName: (v: string) => validateRequired(v, "Le nom est requis."),
+      email: (v: string) => validateEmail(v),
+      phone: (v: string) => validatePhoneDigits(v),
+      password: (v: string) =>
+        validateMinLength(v, 8, {
+          requiredMessage: "Le mot de passe est requis.",
+          minMessage: "8 caractères minimum.",
+        }),
+      acceptTerms: (v: boolean) =>
+        v ? "" : "Veuillez accepter les conditions d'utilisation et la politique de confidentialité.",
+    }),
+    []
+  );
+
+  const formValidation = useLiveValidation(form, formRules);
+
+  const otpValues = useMemo(() => ({ verificationCode }), [verificationCode]);
+  const otpRules = useMemo(
+    () => ({
+      verificationCode: (v: string) =>
+        /^\d{6}$/.test(v) ? "" : "Veuillez saisir le code à 6 chiffres reçu par e-mail.",
+    }),
+    []
+  );
+  const otpValidation = useLiveValidation(otpValues, otpRules);
+
   useEffect(() => {
     if (cooldown <= 0) return;
     const timer = window.setInterval(() => {
@@ -46,17 +88,24 @@ export function SignupForm() {
     return () => window.clearInterval(timer);
   }, [cooldown]);
 
-  const set = (key: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement>) =>
-    setForm((f) => ({ ...f, [key]: e.target.type === "checkbox" ? e.target.checked : e.target.value }));
+  const set = (key: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement>) => {
+    const isCheckbox = e.target.type === "checkbox";
+    const value = isCheckbox ? e.target.checked : e.target.value;
+    setForm((f) => ({ ...f, [key]: value }));
+    if (isCheckbox) formValidation.markChanged(key);
+    else formValidation.markDirty(key);
+  };
 
   const handlePhoneChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const digitsOnly = e.target.value.replace(/\D/g, "").slice(0, 15);
     setForm((f) => ({ ...f, phone: digitsOnly }));
+    formValidation.markDirty("phone");
   };
 
   const handleCodeChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const digitsOnly = e.target.value.replace(/\D/g, "").slice(0, 6);
     setVerificationCode(digitsOnly);
+    otpValidation.markDirty("verificationCode");
   };
 
   const requestCode = async () => {
@@ -71,10 +120,12 @@ export function SignupForm() {
     e.preventDefault();
     setError("");
     setNotice("");
+    if (!formValidation.validateAll()) return;
     setIsSubmitting(true);
     try {
       await requestCode();
       setVerificationCode("");
+      otpValidation.reset();
       setStep("verify");
     } catch (err) {
       setError(err instanceof ApiClientError ? err.message : "Une erreur est survenue. Réessayez.");
@@ -102,6 +153,7 @@ export function SignupForm() {
     e.preventDefault();
     setError("");
     setNotice("");
+    if (!otpValidation.validateAll()) return;
     setIsSubmitting(true);
     try {
       setResult(
@@ -141,7 +193,7 @@ export function SignupForm() {
 
   if (step === "verify") {
     return (
-      <form onSubmit={handleVerifySubmit} className="space-y-5" noValidate>
+      <form onSubmit={handleVerifySubmit} className="space-y-5" noValidate data-live-form="true">
         <div className="text-center">
           <MailCheck className="w-11 h-11 text-[var(--lp-accent)] mx-auto" />
           <h2 className="mt-3 text-xl font-bold text-foreground">Vérifiez votre adresse e-mail</h2>
@@ -165,11 +217,13 @@ export function SignupForm() {
             maxLength={6}
             value={verificationCode}
             onChange={handleCodeChange}
+            {...otpValidation.inputProps("verificationCode")}
             placeholder="000000"
             className={`${FIELD} tracking-[0.35em] text-center text-2xl font-bold tabular-nums`}
             required
             autoFocus
           />
+          <FieldError message={otpValidation.getError("verificationCode")} className="justify-center" />
           <p className="text-xs text-muted-foreground text-center">Pensez à vérifier vos courriers indésirables (spam).</p>
         </div>
 
@@ -207,29 +261,33 @@ export function SignupForm() {
   }
 
   return (
-    <form onSubmit={handleRequestCodeSubmit} className="space-y-4" noValidate>
+    <form onSubmit={handleRequestCodeSubmit} className="space-y-4" noValidate data-live-form="true">
       {error && <div className="p-3 text-sm text-red-600 bg-red-50 border border-red-100 rounded-lg" role="alert">{error}</div>}
 
       <div className="space-y-1.5">
         <label htmlFor="organizationName" className="text-sm font-medium text-foreground">Nom de votre établissement</label>
-        <input id="organizationName" className={FIELD} value={form.organizationName} onChange={set("organizationName")} placeholder="Ex : Institut Excellence Douala" required />
+        <input id="organizationName" className={FIELD} value={form.organizationName} onChange={set("organizationName")} {...formValidation.inputProps("organizationName")} placeholder="Ex : Institut Excellence Douala" required />
+        <FieldError message={formValidation.getError("organizationName")} />
       </div>
 
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
         <div className="space-y-1.5">
           <label htmlFor="firstName" className="text-sm font-medium text-foreground">Prénom</label>
-          <input id="firstName" className={FIELD} value={form.firstName} onChange={set("firstName")} autoComplete="given-name" required />
+          <input id="firstName" className={FIELD} value={form.firstName} onChange={set("firstName")} {...formValidation.inputProps("firstName")} autoComplete="given-name" required />
+          <FieldError message={formValidation.getError("firstName")} />
         </div>
         <div className="space-y-1.5">
           <label htmlFor="lastName" className="text-sm font-medium text-foreground">Nom</label>
-          <input id="lastName" className={FIELD} value={form.lastName} onChange={set("lastName")} autoComplete="family-name" required />
+          <input id="lastName" className={FIELD} value={form.lastName} onChange={set("lastName")} {...formValidation.inputProps("lastName")} autoComplete="family-name" required />
+          <FieldError message={formValidation.getError("lastName")} />
         </div>
       </div>
 
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
         <div className="space-y-1.5">
           <label htmlFor="email" className="text-sm font-medium text-foreground">Email</label>
-          <input id="email" type="email" className={FIELD} value={form.email} onChange={set("email")} autoComplete="email" required />
+          <input id="email" type="email" className={FIELD} value={form.email} onChange={set("email")} {...formValidation.inputProps("email")} autoComplete="email" required />
+          <FieldError message={formValidation.getError("email")} />
         </div>
         <div className="space-y-1.5">
           <label htmlFor="phone" className="text-sm font-medium text-foreground">Téléphone</label>
@@ -242,18 +300,30 @@ export function SignupForm() {
             className={FIELD}
             value={form.phone}
             onChange={handlePhoneChange}
+            {...formValidation.inputProps("phone")}
             placeholder="Ex : 693820914"
             autoComplete="tel"
             required
           />
-          <p className="text-xs text-muted-foreground">Chiffres uniquement (8 à 15 chiffres).</p>
+          <FieldError message={formValidation.getError("phone")} />
+          {!formValidation.getError("phone") && <p className="text-xs text-muted-foreground">Chiffres uniquement (8 à 15 chiffres).</p>}
         </div>
       </div>
 
       <div className="space-y-1.5">
         <label htmlFor="password" className="text-sm font-medium text-foreground">Mot de passe</label>
-        <PasswordInput id="password" className="py-2.5 rounded-lg" value={form.password} onChange={set("password")} autoComplete="new-password" required />
-        <p className="text-xs text-muted-foreground">8 caractères minimum.</p>
+        <PasswordInput
+          id="password"
+          className="py-2.5 rounded-lg"
+          value={form.password}
+          onChange={set("password")}
+          onBlur={() => formValidation.markTouched("password")}
+          validationState={formValidation.getState("password")}
+          autoComplete="new-password"
+          required
+        />
+        <FieldError message={formValidation.getError("password")} />
+        {!formValidation.getError("password") && <p className="text-xs text-muted-foreground">8 caractères minimum.</p>}
       </div>
 
       {/* Champ piège : invisible pour les personnes, rempli par les robots. */}
@@ -262,15 +332,18 @@ export function SignupForm() {
         <input id="website" tabIndex={-1} autoComplete="off" value={form.website} onChange={set("website")} />
       </div>
 
-      <label className="flex items-start gap-2.5 text-sm text-muted-foreground">
-        <input type="checkbox" className="mt-0.5 w-4 h-4 rounded border-border" checked={form.acceptTerms} onChange={set("acceptTerms")} />
-        <span>
-          J’accepte les{" "}
-          <a href="/informations-legales#conditions" target="_blank" className="text-foreground underline">conditions d’utilisation</a>
-          {" "}et la{" "}
-          <a href="/informations-legales#confidentialite" target="_blank" className="text-foreground underline">politique de confidentialité</a>.
-        </span>
-      </label>
+      <div className="space-y-1">
+        <label className="flex items-start gap-2.5 text-sm text-muted-foreground">
+          <input type="checkbox" data-live-managed="true" className="mt-0.5 w-4 h-4 rounded border-border" checked={form.acceptTerms} onChange={set("acceptTerms")} />
+          <span>
+            J’accepte les{" "}
+            <a href="/informations-legales#conditions" target="_blank" className="text-foreground underline">conditions d’utilisation</a>
+            {" "}et la{" "}
+            <a href="/informations-legales#confidentialite" target="_blank" className="text-foreground underline">politique de confidentialité</a>.
+          </span>
+        </label>
+        <FieldError message={formValidation.getError("acceptTerms")} />
+      </div>
 
       <button
         type="submit"

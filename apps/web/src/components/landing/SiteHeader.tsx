@@ -14,7 +14,7 @@ const LINKS = [
 
 /**
  * En-tête du site public : transparent en haut de la landing, opaque avec filet dès 40 px de
- * défilement (toujours opaque sur les autres pages). Menu plein écran sous 900 px.
+ * défilement (toujours opaque sur les autres pages). Menu plein écran sous 1100 px.
  */
 export function SiteHeader({ solid = false }: { solid?: boolean }) {
   const [scrolled, setScrolled] = useState(false);
@@ -40,11 +40,11 @@ export function SiteHeader({ solid = false }: { solid?: boolean }) {
   }, [open]);
 
   const logo = (
-    <a href="/" className="flex items-center gap-2.5 min-h-[44px]" onClick={() => setOpen(false)}>
-      <span className="w-9 h-9 rounded-full bg-[var(--lp-accent)] text-[var(--lp-on-accent)] flex items-center justify-center">
+    <a href="/" className="flex items-center gap-2.5 min-h-[44px] shrink-0 whitespace-nowrap" onClick={() => setOpen(false)}>
+      <span className="w-9 h-9 shrink-0 rounded-full bg-[var(--lp-accent)] text-[var(--lp-on-accent)] flex items-center justify-center">
         <ShieldCheck className="w-5 h-5" aria-hidden="true" />
       </span>
-      <span className="font-bold tracking-tight">Warriors Management</span>
+      <span className="font-bold tracking-tight whitespace-nowrap">Warriors Management</span>
     </a>
   );
 

@@ -28,7 +28,7 @@ export function SummaryStep({ state, skippedSteps }: { state: OnboardingStateDTO
         </p>
       </div>
 
-      <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
+      <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
         {ITEMS.map((item) => (
           <div key={item.key} className="rounded-xl border border-border bg-card p-4 text-center">
             <item.icon className="w-5 h-5 text-primary mx-auto" />

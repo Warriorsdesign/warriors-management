@@ -10,6 +10,7 @@ import {
   type IntervalType,
 } from '@/lib/business/paymentSchedule';
 import { generateStudentMatriculesBatch } from '@/lib/business/matricule';
+import { generateReceiptNumbersBatch } from '@/lib/business/receiptNumber';
 import { INACTIVE_STATUSES } from '@/lib/business/classStatus';
 import { quotaMessage } from '@/lib/business/studentQuota';
 import {
@@ -401,6 +402,15 @@ export const studentsImport: ImportDefinition<StudentImportRow> = {
         installments,
       });
     }
+
+    const receiptNumbers = await generateReceiptNumbersBatch(
+      tx,
+      orgId,
+      paymentRows.map((p) => (p.date instanceof Date ? p.date : now))
+    );
+    paymentRows.forEach((p, idx) => {
+      p.receiptNumber = receiptNumbers[idx];
+    });
 
     for (const batch of chunk(studentRows, 500)) await tx.insert(studentsTable).values(batch);
     for (const batch of chunk(scheduleRows, 500)) await tx.insert(paymentSchedules).values(batch);

@@ -89,7 +89,11 @@ export function DashboardFilterBar({
   useEffect(() => {
     if (!customPopoverOpen) return;
     const onPointerDown = (event: PointerEvent) => {
-      if (!periodContainerRef.current?.contains(event.target as Node)) {
+      const target = event.target;
+      if (target instanceof Element && target.closest('[data-datepicker-popup="true"]')) {
+        return;
+      }
+      if (!periodContainerRef.current?.contains(target as Node)) {
         setCustomPopoverOpen(false);
       }
     };

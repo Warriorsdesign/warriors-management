@@ -7,7 +7,7 @@ import { updateStudentSchema } from '@/lib/validation/students';
 import { redactStudentFinance } from '@/lib/business/studentFinance';
 import { assertCanMoveToClass } from '@/lib/business/studentClass';
 import { withLiveStatus } from '@/lib/business/paymentSchedule';
-import { students, classGroups, formations, centers, paymentSchedules, payments } from '@/lib/db/schema';
+import { students, classGroups, formations, centers, paymentSchedules, payments, users } from '@/lib/db/schema';
 import { and, eq, desc } from 'drizzle-orm';
 import { ApiError } from '@/lib/api/errors';
 
@@ -20,7 +20,21 @@ export const GET = withApiRoute<Params>(async (_req, { tx, orgId, scope, perms, 
   const studentRow = await findOrgScopedOrThrow(async () => row);
   scope.assertCenter(studentRow.center.id);
   const scheduleRows = await tx.select().from(paymentSchedules).where(eq(paymentSchedules.studentId, studentRow.student.id)).limit(1);
-  const paymentRows = perms.studentFinance === 'full' ? await tx.select().from(payments).where(eq(payments.studentId, studentRow.student.id)).orderBy(desc(payments.date)) : [];
+  const paymentRows = perms.studentFinance === 'full'
+    ? (await tx
+        .select({
+          payment: payments,
+          recordedBy: { firstName: users.firstName, lastName: users.lastName },
+        })
+        .from(payments)
+        .leftJoin(users, eq(users.id, payments.recordedById))
+        .where(eq(payments.studentId, studentRow.student.id))
+        .orderBy(desc(payments.date))
+      ).map((r) => ({
+        ...r.payment,
+        recordedBy: r.recordedBy?.firstName ? r.recordedBy : undefined,
+      }))
+    : [];
   const schedule = scheduleRows[0] ? withLiveStatus(scheduleRows[0]) : null;
   const student = { ...studentRow.student, classGroup: { ...studentRow.classGroup, formation: studentRow.formation, center: studentRow.center } };
   return NextResponse.json({ ...student, ...redactStudentFinance(schedule, paymentRows, perms.studentFinance) });

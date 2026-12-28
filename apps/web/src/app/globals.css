@@ -60,6 +60,36 @@
   }
 }
 
+/* Validation en direct des formulaires (reward early, punish late) */
+[data-validation="valid"] {
+  border-color: #10b981 !important;
+  background-color: rgba(236, 253, 245, 0.45);
+}
+
+[data-validation="valid"]:focus,
+[data-validation="valid"]:focus-visible {
+  border-color: #059669 !important;
+  box-shadow: 0 0 0 2px rgba(16, 185, 129, 0.2);
+}
+
+[data-validation="invalid"] {
+  border-color: #ef4444 !important;
+  background-color: rgba(254, 242, 242, 0.55);
+}
+
+[data-validation="invalid"]:focus,
+[data-validation="invalid"]:focus-visible {
+  border-color: #dc2626 !important;
+  box-shadow: 0 0 0 2px rgba(239, 68, 68, 0.22);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  [data-validation="valid"],
+  [data-validation="invalid"] {
+    transition: border-color 150ms ease, background-color 150ms ease, box-shadow 150ms ease;
+  }
+}
+
 /* Menu du compte : se déploie depuis l'avatar et s'y replie */
 .user-menu-panel {
   transform-origin: calc(100% - 16px) -10px;

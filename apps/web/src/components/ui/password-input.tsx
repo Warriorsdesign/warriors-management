@@ -3,10 +3,13 @@
 import React, { forwardRef, useState } from "react";
 import { Eye, EyeOff } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { dataValidationAttr, fieldStateClass, type FieldValidationState } from "@/lib/validation/liveField";
 
 interface PasswordInputProps extends Omit<React.InputHTMLAttributes<HTMLInputElement>, "type"> {
   /** Icône facultative affichée à gauche du champ (ex : cadenas sur la page de connexion). */
   leftIcon?: React.ReactNode;
+  /** État visuel de validation en direct (vert / rouge / neutre). */
+  validationState?: FieldValidationState;
 }
 
 /**
@@ -14,8 +17,9 @@ interface PasswordInputProps extends Omit<React.InputHTMLAttributes<HTMLInputEle
  * TOUT champ mot de passe de l'application (règle d'interface du projet).
  */
 export const PasswordInput = forwardRef<HTMLInputElement, PasswordInputProps>(
-  ({ className, leftIcon, disabled, ...props }, ref) => {
+  ({ className, leftIcon, disabled, validationState, ...props }, ref) => {
     const [visible, setVisible] = useState(false);
+    const isManaged = validationState !== undefined;
 
     return (
       <div className="relative group w-full">
@@ -28,8 +32,12 @@ export const PasswordInput = forwardRef<HTMLInputElement, PasswordInputProps>(
           ref={ref}
           type={visible ? "text" : "password"}
           disabled={disabled}
+          data-live-managed={isManaged ? "true" : undefined}
+          data-validation={dataValidationAttr(validationState)}
+          aria-invalid={validationState === "invalid" ? true : undefined}
           className={cn(
             "w-full bg-background border border-border rounded-md px-3 py-2 text-sm focus:outline-none focus:ring-1 focus:ring-primary transition-all",
+            validationState && fieldStateClass(validationState),
             className,
             leftIcon && "pl-9",
             "pr-10"

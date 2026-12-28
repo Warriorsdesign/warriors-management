@@ -273,6 +273,7 @@ export interface PaymentDTO {
   method: PaymentMethod;
   motif: string | null;
   reference: string | null;
+  receiptNumber: string | null;
   recordedById: string;
   organizationId: string;
   createdAt: string;

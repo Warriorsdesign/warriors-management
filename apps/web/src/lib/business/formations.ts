@@ -1,5 +1,5 @@
 import { ApiError } from '@/lib/api/errors';
-import { and, count, eq, notInArray } from 'drizzle-orm';
+import { and, asc, count, eq, notInArray } from 'drizzle-orm';
 import type { TenantClient } from '@/lib/db-types';
 import { centers, classGroups, formationCenters } from '@/lib/db/schema';
 import type { CenterScope } from '@/lib/auth/centerScope';
@@ -47,6 +47,18 @@ export async function isFormationShared(tx: TenantClient, formationId: string): 
   const [result] = await tx.select({ count: count() }).from(formationCenters)
     .where(eq(formationCenters.formationId, formationId));
   return (result?.count ?? 0) > 1;
+}
+
+export async function loadFormationCenters(tx: TenantClient, formationId: string, scope: CenterScope) {
+  const all = await tx
+    .select({ id: centers.id, name: centers.name })
+    .from(formationCenters)
+    .innerJoin(centers, eq(centers.id, formationCenters.centerId))
+    .where(eq(formationCenters.formationId, formationId))
+    .orderBy(asc(centers.name));
+  const allowed = scope.formation();
+  const visible = allowed === null ? all : all.filter((c) => allowed.includes(c.id));
+  return { centers: visible, centerCount: all.length };
 }
 
 export function toFormationDTO<T extends { centerCount: number }>(formation: T) {

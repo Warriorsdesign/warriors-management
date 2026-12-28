@@ -1,11 +1,20 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useMemo, useState } from "react";
 import { Modal } from "@/components/ui/modal";
 import { PasswordInput } from "@/components/ui/password-input";
+import { FieldError } from "@/components/ui/field-feedback";
 import { apiFetch, ApiClientError } from "@/lib/api/client";
 import { useUIStore } from "@/lib/store/useUIStore";
+import {
+  useLiveValidation,
+  validateEmail,
+  validateMinLength,
+  validateRequired,
+} from "@/lib/validation/liveField";
 import { ShieldAlert, Mail, User, Key, Loader2 } from "lucide-react";
+
+const SA_OPTIONAL = ["matricule"] as const;
 
 interface CreateSuperAdminModalProps {
   isOpen: boolean;
@@ -29,8 +38,29 @@ export function CreateSuperAdminModal({
   const [isLoading, setIsLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState("");
 
+  const formValues = useMemo(
+    () => ({ firstName, lastName, email, matricule, password }),
+    [firstName, lastName, email, matricule, password]
+  );
+  const formRules = useMemo(
+    () => ({
+      firstName: (v: string) => validateRequired(v, "Le prénom est requis."),
+      lastName: (v: string) => validateRequired(v, "Le nom est requis."),
+      email: (v: string) => validateEmail(v),
+      matricule: () => "",
+      password: (v: string) =>
+        validateMinLength(v, 8, {
+          requiredMessage: "Le mot de passe est requis.",
+          minMessage: "8 caractères minimum.",
+        }),
+    }),
+    []
+  );
+  const validation = useLiveValidation(formValues, formRules, { optionalFields: SA_OPTIONAL });
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!validation.validateAll()) return;
     setIsLoading(true);
     setErrorMsg("");
 
@@ -64,8 +94,8 @@ export function CreateSuperAdminModal({
       onClose={onClose}
       title="Créer un Compte Super Administrateur"
     >
-      <form onSubmit={handleSubmit} className="space-y-4">
-        <div className="p-3.5 rounded-xl bg-primary/10 border border-primary/20 text-xs text-foreground flex items-start gap-2.5">
+      <form onSubmit={handleSubmit} className="space-y-4" noValidate data-live-form="true">
+        <div className="p-3.5 rounded-xl bg-primary-soft border border-border text-xs text-foreground flex items-start gap-2.5">
           <ShieldAlert className="w-4 h-4 text-primary flex-shrink-0 mt-0.5" />
           <p className="leading-relaxed">
             Ce compte disposera des droits les plus élevés sur l’ensemble de la plateforme Warriors Management. Il pourra administrer toutes les organisations et piloter les licences.
@@ -87,11 +117,16 @@ export function CreateSuperAdminModal({
                 type="text"
                 required
                 value={firstName}
-                onChange={(e) => setFirstName(e.target.value)}
+                onChange={(e) => {
+                  setFirstName(e.target.value);
+                  validation.markDirty("firstName");
+                }}
+                {...validation.inputProps("firstName")}
                 placeholder="Paul"
                 className="w-full pl-8 pr-3 py-2 bg-background border border-border rounded-lg text-xs text-foreground placeholder:text-muted-foreground focus:outline-none focus:border-primary"
               />
             </div>
+            <FieldError message={validation.getError("firstName")} />
           </div>
 
           <div className="space-y-1">
@@ -100,10 +135,15 @@ export function CreateSuperAdminModal({
               type="text"
               required
               value={lastName}
-              onChange={(e) => setLastName(e.target.value)}
+              onChange={(e) => {
+                setLastName(e.target.value);
+                validation.markDirty("lastName");
+              }}
+              {...validation.inputProps("lastName")}
               placeholder="Atangana"
               className="w-full px-3 py-2 bg-background border border-border rounded-lg text-xs text-foreground placeholder:text-muted-foreground focus:outline-none focus:border-primary"
             />
+            <FieldError message={validation.getError("lastName")} />
           </div>
         </div>
 
@@ -115,11 +155,16 @@ export function CreateSuperAdminModal({
               type="email"
               required
               value={email}
-              onChange={(e) => setEmail(e.target.value)}
+              onChange={(e) => {
+                setEmail(e.target.value);
+                validation.markDirty("email");
+              }}
+              {...validation.inputProps("email")}
               placeholder="paul.atangana@warriors.com"
               className="w-full pl-8 pr-3 py-2 bg-background border border-border rounded-lg text-xs text-foreground placeholder:text-muted-foreground focus:outline-none focus:border-primary"
             />
           </div>
+          <FieldError message={validation.getError("email")} />
         </div>
 
         <div className="grid grid-cols-2 gap-3">
@@ -128,7 +173,11 @@ export function CreateSuperAdminModal({
             <input
               type="text"
               value={matricule}
-              onChange={(e) => setMatricule(e.target.value.toUpperCase())}
+              onChange={(e) => {
+                setMatricule(e.target.value.toUpperCase());
+                validation.markDirty("matricule");
+              }}
+              {...validation.inputProps("matricule")}
               placeholder="Ex: SA-ROOT"
               className="w-full px-3 py-2 bg-background border border-border rounded-lg text-xs text-foreground placeholder:text-muted-foreground focus:outline-none focus:border-primary"
             />
@@ -141,10 +190,16 @@ export function CreateSuperAdminModal({
               autoComplete="new-password"
               leftIcon={<Key className="w-3.5 h-3.5" />}
               value={password}
-              onChange={(e) => setPassword(e.target.value)}
+              onChange={(e) => {
+                setPassword(e.target.value);
+                validation.markDirty("password");
+              }}
+              onBlur={() => validation.markTouched("password")}
+              validationState={validation.getState("password")}
               placeholder="••••••••••••"
-              className="py-2 bg-background border border-border rounded-lg text-xs text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-0 focus:border-primary"
+              className="py-2 rounded-lg text-xs"
             />
+            <FieldError message={validation.getError("password")} />
           </div>
         </div>
 

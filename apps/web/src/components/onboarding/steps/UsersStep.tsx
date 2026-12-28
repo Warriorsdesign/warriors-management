@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useMemo, useState } from "react";
 import { Copy, KeyRound, Plus, UserPlus } from "lucide-react";
 import { useUsers, createUser } from "@/lib/hooks/useUsers";
 import { useRoles } from "@/lib/hooks/useRoles";
@@ -11,32 +11,43 @@ import type { Role } from "@/lib/types/enums";
 import { Select } from "@/components/ui/select";
 import { MultiSelect } from "@/components/ui/multi-select";
 import { Modal } from "@/components/ui/modal";
+import { useLiveValidation, validateEmail, validateRequired } from "@/lib/validation/liveField";
 import { CreatedList, Field, StepHeader, inputClass, primaryButtonClass } from "../shared";
 
 const EMPTY = { firstName: "", lastName: "", email: "", role: "", centerIds: [] as string[] };
+const OPTIONAL_FIELDS = ["centerIds"] as const;
 
 export function UsersStep() {
   const { users, isLoading } = useUsers();
   const { roles } = useRoles();
   const { centers } = useCenters();
   const [form, setForm] = useState(EMPTY);
-  const [errors, setErrors] = useState<Record<string, string>>({});
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [created, setCreated] = useState<{ name: string; matricule: string; password: string } | null>(null);
 
-  const update = (patch: Partial<typeof EMPTY>) => {
+  const rules = useMemo(
+    () => ({
+      firstName: (v: string) => validateRequired(v, "Le prénom est requis."),
+      lastName: (v: string) => validateRequired(v, "Le nom est requis."),
+      email: (v: string) => validateEmail(v, { requiredMessage: "L'email est requis.", invalidMessage: "Email invalide." }),
+      role: (v: string) => validateRequired(v, "Le rôle est requis."),
+      centerIds: () => "",
+    }),
+    []
+  );
+  const validation = useLiveValidation(form, rules, { optionalFields: OPTIONAL_FIELDS });
+
+  const update = (patch: Partial<typeof EMPTY>, changed = false) => {
     setForm((f) => ({ ...f, ...patch }));
-    setErrors({});
+    for (const key of Object.keys(patch) as (keyof typeof EMPTY)[]) {
+      if (changed) validation.markChanged(key);
+      else validation.markDirty(key);
+    }
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    const next: Record<string, string> = {};
-    if (!form.firstName.trim()) next.firstName = "Le prénom est requis.";
-    if (!form.lastName.trim()) next.lastName = "Le nom est requis.";
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email.trim())) next.email = "Email invalide.";
-    if (!form.role) next.role = "Le rôle est requis.";
-    if (Object.keys(next).length) return setErrors(next);
+    if (!validation.validateAll()) return;
 
     setIsSubmitting(true);
     try {
@@ -51,6 +62,7 @@ export function UsersStep() {
       await revalidateResource("/api/onboarding");
       setCreated({ name: `${user.firstName} ${user.lastName}`, matricule: user.matricule ?? "", password: provisionalPassword });
       setForm(EMPTY);
+      validation.reset();
     } catch (err) {
       useUIStore.getState().showToast(err instanceof ApiClientError ? err.message : "Une erreur est survenue.", "error");
     } finally {
@@ -65,24 +77,26 @@ export function UsersStep() {
         title="Votre équipe"
         description="Invitez les personnes qui utiliseront Warriors Management. Le rôle détermine ce que chacun peut voir et modifier (gérable ensuite dans Paramètres > Rôles)."
       />
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 items-start">
-        <form onSubmit={handleSubmit} className="rounded-xl border border-border bg-card p-5 space-y-4">
+      <div className="grid grid-cols-1 xl:grid-cols-2 gap-6 items-start">
+        <form onSubmit={handleSubmit} className="rounded-xl border border-border bg-card p-5 space-y-4" noValidate data-live-form="true">
           <h3 className="text-sm font-semibold text-foreground">Ajouter un utilisateur</h3>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <Field label="Prénom" error={errors.firstName}>
-              <input type="text" value={form.firstName} onChange={(e) => update({ firstName: e.target.value })} className={inputClass(!!errors.firstName)} placeholder="Ex : Awa" />
+            <Field label="Prénom" error={validation.getError("firstName")}>
+              <input type="text" value={form.firstName} onChange={(e) => update({ firstName: e.target.value })} {...validation.inputProps("firstName")} className={inputClass(validation.getState("firstName"))} placeholder="Ex : Awa" />
             </Field>
-            <Field label="Nom" error={errors.lastName}>
-              <input type="text" value={form.lastName} onChange={(e) => update({ lastName: e.target.value })} className={inputClass(!!errors.lastName)} placeholder="Ex : Fotso" />
+            <Field label="Nom" error={validation.getError("lastName")}>
+              <input type="text" value={form.lastName} onChange={(e) => update({ lastName: e.target.value })} {...validation.inputProps("lastName")} className={inputClass(validation.getState("lastName"))} placeholder="Ex : Fotso" />
             </Field>
           </div>
-          <Field label="Email" error={errors.email}>
-            <input type="email" value={form.email} onChange={(e) => update({ email: e.target.value })} className={inputClass(!!errors.email)} placeholder="Ex : awa.fotso@moncentre.cm" />
+          <Field label="Email" error={validation.getError("email")}>
+            <input type="email" value={form.email} onChange={(e) => update({ email: e.target.value })} {...validation.inputProps("email")} className={inputClass(validation.getState("email"))} placeholder="Ex : awa.fotso@moncentre.cm" />
           </Field>
-          <Field label="Rôle" error={errors.role}>
+          <Field label="Rôle" error={validation.getError("role")}>
             <Select
               value={form.role}
-              onChange={(v) => update({ role: v })}
+              onChange={(v) => update({ role: v }, true)}
+              onBlur={() => validation.markTouched("role")}
+              validationState={validation.getState("role")}
               placeholder="Sélectionner un rôle"
               options={roles.map((r) => ({ label: r.name, value: r.name }))}
             />
@@ -93,7 +107,8 @@ export function UsersStep() {
                 label="Tous les centres"
                 options={centers.map((c) => ({ label: c.name, value: c.id }))}
                 selectedValues={form.centerIds}
-                onChange={(values) => update({ centerIds: values })}
+                onChange={(values) => update({ centerIds: values }, true)}
+                validationState={validation.getState("centerIds")}
                 className="w-full"
               />
             </Field>
