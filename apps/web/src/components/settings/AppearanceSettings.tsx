@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Loader2, Save } from "lucide-react";
 import { ThemePicker, ThemePreview } from "./ThemePicker";
+import { ColorModeSwitch } from "@/components/ui/color-mode-switch";
 import { useSession } from "@/lib/hooks/useSession";
 import { updateOrganization } from "@/lib/hooks/useOrganization";
 import { ApiClientError } from "@/lib/api/client";
@@ -62,6 +63,14 @@ export function AppearanceSettings() {
       </div>
 
       <div>
+        <p className="text-sm font-medium text-foreground mb-1">Mode d&apos;affichage</p>
+        <p className="text-xs text-muted-foreground mb-3">
+          Préférence personnelle enregistrée sur cet appareil.
+        </p>
+        <ColorModeSwitch variant="full" />
+      </div>
+
+      <div className="border-t border-border pt-6">
         <p className="text-sm font-medium text-foreground mb-3">Couleur principale</p>
         <ThemePicker value={selected} onChange={choose} />
         <p className="text-xs text-muted-foreground mt-3">
@@ -85,7 +94,7 @@ export function AppearanceSettings() {
           type="button"
           onClick={save}
           disabled={!dirty || isSaving}
-          className="flex items-center gap-2 px-4 py-2 bg-primary text-primary-foreground rounded-md text-sm font-medium hover:bg-primary/90 transition-colors disabled:opacity-50"
+          className="flex items-center gap-2 px-4 py-2 bg-primary text-primary-foreground rounded-md text-sm font-medium hover:opacity-90 transition-opacity disabled:opacity-50"
         >
           {isSaving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
           Enregistrer

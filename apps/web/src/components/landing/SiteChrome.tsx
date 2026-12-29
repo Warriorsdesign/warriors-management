@@ -35,7 +35,7 @@ export function SiteFooter() {
           <div>
             <p className="font-bold text-[15px]">Compte</p>
             <ul className="mt-3 space-y-2 text-[15px]">
-              <li><a href="/essai">Essayer gratuitement</a></li>
+              <li><a href="/essai">Créer mon centre</a></li>
               <li><a href="/login">Se connecter</a></li>
             </ul>
           </div>

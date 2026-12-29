@@ -4,13 +4,16 @@ import { Search, Plus, CheckCircle2, X, MoreHorizontal, Eye, Edit, Trash2 } from
 import { Badge } from "@/components/ui/badge";
 import { MultiSelect } from "@/components/ui/multi-select";
 import { Modal } from "@/components/ui/modal";
+import { PrerequisiteNotice } from "@/components/ui/prerequisite-notice";
 import { Card } from "@/components/ui/card";
 import { FieldError } from "@/components/ui/field-feedback";
 import { TableSkeleton } from "@/components/ui/skeleton";
 import { DatePicker } from "@/components/ui/date-picker";
 import { useStudents, createStudent, updateStudent, deleteStudent } from "@/lib/hooks/useStudents";
+import { useCenters } from "@/lib/hooks/useCenters";
 import { useClasses } from "@/lib/hooks/useClasses";
 import { useFormations } from "@/lib/hooks/useFormations";
+import { resolvePrerequisite } from "@/lib/business/prerequisites";
 import { useCan, useStudentFinanceLevel } from "@/lib/hooks/useSession";
 import { useDebouncedValue } from "@/lib/hooks/useDebouncedValue";
 import { ApiClientError } from "@/lib/api/client";
@@ -47,8 +50,17 @@ export default function StudentsPage() {
     page: currentPage,
     pageSize: itemsPerPage,
   });
-  const { classes } = useClasses();
-  const { formations } = useFormations();
+  const { centers, isLoading: isCentersLoading } = useCenters();
+  const { classes, isLoading: isClassesLoading } = useClasses();
+  const { formations, isLoading: isFormationsLoading } = useFormations();
+  const openClassesCount = classes.filter((c) => c.status === "ouverte").length;
+  const missingPrereq = resolvePrerequisite("student", {
+    isLoading: isCentersLoading || isFormationsLoading || isClassesLoading,
+    centers: centers.length,
+    formations: formations.length,
+    classes: classes.length,
+    openClasses: openClassesCount,
+  });
   const canWrite = useCan("students", "write");
   // Colonnes financières selon le rôle : statut seul, ou statut + reste à payer.
   const financeLevel = useStudentFinanceLevel();
@@ -94,18 +106,18 @@ export default function StudentsPage() {
         editingStudent
           ? ""
           : validatePositiveNumber(v, {
-              max: maxFeeForValidation && maxFeeForValidation > 0 ? maxFeeForValidation : undefined,
-              requiredMessage: "Veuillez renseigner les frais d'inscription.",
-              invalidMessage: "Montant invalide.",
-              maxMessage: "Supérieur au coût de la formation.",
-            }),
+            max: maxFeeForValidation && maxFeeForValidation > 0 ? maxFeeForValidation : undefined,
+            requiredMessage: "Veuillez renseigner les frais d'inscription.",
+            invalidMessage: "Montant invalide.",
+            maxMessage: "Supérieur au coût de la formation.",
+          }),
       installmentsCount: (v: string) =>
         editingStudent
           ? ""
           : validatePositiveInt(v, {
-              requiredMessage: "Veuillez renseigner le nombre d'échéances.",
-              invalidMessage: "Nombre invalide (1 à 12).",
-            }),
+            requiredMessage: "Veuillez renseigner le nombre d'échéances.",
+            invalidMessage: "Nombre invalide (1 à 12).",
+          }),
     }),
     [editingStudent, maxFeeForValidation]
   );
@@ -344,7 +356,7 @@ export default function StudentsPage() {
         <div className="overflow-x-auto rounded-t-xl min-h-[300px] pb-24">
           <table className="w-full min-w-[1000px] text-sm text-left">
             <thead>
-              <tr className="border-b border-border bg-gray-50 text-muted-foreground text-xs font-medium">
+              <tr className="border-b border-border bg-muted/60 text-muted-foreground text-xs font-medium">
                 <th className="px-4 py-3 whitespace-nowrap">Étudiant</th>
                 <th className="px-4 py-3 whitespace-nowrap">Formation</th>
                 <th className="px-4 py-3 whitespace-nowrap">Classe</th>
@@ -480,8 +492,8 @@ export default function StudentsPage() {
                   key={page}
                   onClick={() => handlePageChange(page)}
                   className={`w-7 h-7 flex items-center justify-center rounded-md text-xs font-medium transition-colors ${currentPage === page
-                      ? 'bg-primary text-primary-foreground'
-                      : 'text-muted-foreground hover:text-foreground hover:bg-secondary'
+                    ? 'bg-primary text-primary-foreground'
+                    : 'text-muted-foreground hover:text-foreground hover:bg-secondary'
                     }`}
                 >
                   {page}
@@ -504,6 +516,13 @@ export default function StudentsPage() {
         onClose={() => !isSubmitting && setIsModalOpen(false)}
         title={editingStudent ? "Modifier l'étudiant" : "Ajouter un étudiant"}
       >
+        {!editingStudent && missingPrereq ? (
+          <PrerequisiteNotice
+            issue={missingPrereq}
+            onClose={() => setIsModalOpen(false)}
+            className="border-0 p-2 bg-transparent"
+          />
+        ) : (
         <form className="space-y-6" onSubmit={handleFormSubmit} noValidate data-live-form="true">
           <div className="space-y-4">
             <div className="flex items-center gap-2 text-primary font-medium text-sm pb-2 border-b border-border">
@@ -798,6 +817,7 @@ export default function StudentsPage() {
             </button>
           </div>
         </form>
+        )}
       </Modal>
 
       {/* Delete Confirmation Modal */}

@@ -4,6 +4,7 @@ import React, { useMemo, useState } from "react";
 import { Plus, MoreHorizontal, Edit, Trash2, Search, X, ChevronLeft, ChevronRight } from "lucide-react";
 import { formatCurrency, cn } from "@/lib/utils";
 import { Modal } from "@/components/ui/modal";
+import { PrerequisiteNotice } from "@/components/ui/prerequisite-notice";
 import { Select } from "@/components/ui/select";
 import { DatePicker } from "@/components/ui/date-picker";
 import { FieldError } from "@/components/ui/field-feedback";
@@ -11,6 +12,7 @@ import { TableSkeleton } from "@/components/ui/skeleton";
 import { useExpenses, createExpense, updateExpense, deleteExpense } from "@/lib/hooks/useExpenses";
 import { useCan, useSession } from "@/lib/hooks/useSession";
 import { useCenters } from "@/lib/hooks/useCenters";
+import { resolvePrerequisite } from "@/lib/business/prerequisites";
 import { useDebouncedValue } from "@/lib/hooks/useDebouncedValue";
 import { ApiClientError } from "@/lib/api/client";
 import { useUIStore } from "@/lib/store/useUIStore";
@@ -37,10 +39,14 @@ export default function ExpensesPage() {
   const canWrite = useCan("expenses", "write");
 
   const { user } = useSession();
-  const { centers: allCenters } = useCenters();
+  const { centers: allCenters, isLoading: isCentersLoading } = useCenters();
   // Un utilisateur rattaché à des centres spécifiques ne peut enregistrer une dépense
   // que pour l'un d'eux ; un ADMIN sans centre assigné voit tous les centres de l'org.
   const userCenters = user?.centers?.length ? user.centers : allCenters.map(c => ({ id: c.id, name: c.name }));
+  const missingPrereq = resolvePrerequisite("expense", {
+    isLoading: isCentersLoading,
+    centers: userCenters.length,
+  });
 
   const selectedCenterIds = useUIStore((state) => state.selectedCenterIds);
   const debouncedSearch = useDebouncedValue(searchQuery);
@@ -308,6 +314,13 @@ export default function ExpensesPage() {
         title={editingExpense ? "Modifier la dépense" : "Enregistrer une dépense"}
         contentClassName="overflow-visible"
       >
+        {!editingExpense && missingPrereq ? (
+          <PrerequisiteNotice
+            issue={missingPrereq}
+            onClose={() => setIsModalOpen(false)}
+            className="border-0 p-2 bg-transparent"
+          />
+        ) : (
         <form onSubmit={handleFormSubmit} className="space-y-4 pt-2" noValidate data-live-form="true">
           <div className="space-y-2">
             <label className="text-sm font-medium">Motif</label>
@@ -409,6 +422,7 @@ export default function ExpensesPage() {
             </button>
           </div>
         </form>
+        )}
       </Modal>
 
       {/* Delete Confirmation Modal */}

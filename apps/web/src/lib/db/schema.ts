@@ -65,6 +65,7 @@ export const users = pgTable(
     status: text('status').notNull().default('actif'),
     lastLoginAt: timestamp('lastLoginAt', { precision: 3 }),
     mustChangePassword: boolean('mustChangePassword').notNull().default(false),
+    tourCompletedAt: timestamp('tourCompletedAt', { precision: 3 }),
     organizationId: text('organizationId').references(() => organizations.id, {
       onDelete: 'cascade',
     }),

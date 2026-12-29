@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useMemo, useState } from "react";
-import { FileSpreadsheet, Info, Plus, Users } from "lucide-react";
+import { FileSpreadsheet, Plus, Users } from "lucide-react";
 import { useClasses, createClass } from "@/lib/hooks/useClasses";
 import { useCenters } from "@/lib/hooks/useCenters";
 import { useFormations } from "@/lib/hooks/useFormations";
@@ -10,7 +10,9 @@ import { useUIStore } from "@/lib/store/useUIStore";
 import { Select } from "@/components/ui/select";
 import { DatePicker } from "@/components/ui/date-picker";
 import { Modal } from "@/components/ui/modal";
+import { PrerequisiteNotice } from "@/components/ui/prerequisite-notice";
 import { ImportWizard } from "@/components/import/ImportWizard";
+import { resolvePrerequisite, type OnboardingPrereqStep } from "@/lib/business/prerequisites";
 import {
   useLiveValidation,
   validateDateRange,
@@ -22,10 +24,10 @@ import { CreatedList, Field, StepHeader, inputClass, primaryButtonClass, seconda
 const EMPTY = { name: "", formationId: "", centerId: "", capacity: "", startDate: undefined as Date | undefined, endDate: undefined as Date | undefined };
 const OPTIONAL_FIELDS = ["startDate", "endDate"] as const;
 
-export function ClassesStep() {
+export function ClassesStep({ onGoToStep }: { onGoToStep?: (step: OnboardingPrereqStep) => void }) {
   const { classes, isLoading } = useClasses();
-  const { centers } = useCenters();
-  const { formations } = useFormations();
+  const { centers, isLoading: isCentersLoading } = useCenters();
+  const { formations, isLoading: isFormationsLoading } = useFormations();
   const [form, setForm] = useState(EMPTY);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isImportOpen, setIsImportOpen] = useState(false);
@@ -43,7 +45,11 @@ export function ClassesStep() {
   );
   const validation = useLiveValidation(form, rules, { optionalFields: OPTIONAL_FIELDS });
 
-  const missingPrereq = centers.length === 0 || formations.length === 0;
+  const missingPrereq = resolvePrerequisite("class", {
+    isLoading: isCentersLoading || isFormationsLoading,
+    centers: centers.length,
+    formations: formations.length,
+  });
   const centerName = (id: string) => centers.find((c) => c.id === id)?.name ?? "";
   const formationName = (id: string) => formations.find((f) => f.id === id)?.name ?? "";
 
@@ -89,34 +95,24 @@ export function ClassesStep() {
           title="Vos classes"
           description="Une classe (cohorte) regroupe des étudiants d'une même formation dans un centre donné, avec une capacité maximale."
         />
-        <button type="button" onClick={() => setIsImportOpen(true)} disabled={missingPrereq} className={secondaryButtonClass}>
+        <button type="button" onClick={() => setIsImportOpen(true)} className={secondaryButtonClass}>
           <FileSpreadsheet className="w-4 h-4" /> Importer depuis Excel
         </button>
       </div>
 
-      {missingPrereq && (
-        <div className="flex gap-2 p-3 text-sm text-amber-800 bg-amber-50 border border-amber-100 rounded-md">
-          <Info className="w-4 h-4 mt-0.5 shrink-0" />
-          <span>
-            Une classe est rattachée à une formation et à un centre. Créez d’abord
-            {centers.length === 0 && " au moins un centre"}
-            {centers.length === 0 && formations.length === 0 && " et"}
-            {formations.length === 0 && " au moins une formation"} (étapes précédentes), ou passez cette étape.
-          </span>
-        </div>
-      )}
-
       <div className="grid grid-cols-1 xl:grid-cols-2 gap-6 items-start">
+        {missingPrereq ? (
+          <PrerequisiteNotice issue={missingPrereq} onNavigateStep={onGoToStep} />
+        ) : (
         <form onSubmit={handleSubmit} className="rounded-xl border border-border bg-card p-5 space-y-4" noValidate data-live-form="true">
           <h3 className="text-sm font-semibold text-foreground">Ajouter une classe</h3>
           <Field label="Nom de la classe" error={validation.getError("name")}>
-            <input type="text" value={form.name} disabled={missingPrereq} onChange={(e) => update({ name: e.target.value })} {...validation.inputProps("name")} className={inputClass(validation.getState("name"))} placeholder="Ex : Informatique - Promo Janvier" />
+            <input type="text" value={form.name} onChange={(e) => update({ name: e.target.value })} {...validation.inputProps("name")} className={inputClass(validation.getState("name"))} placeholder="Ex : Informatique - Promo Janvier" />
           </Field>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <Field label="Formation" error={validation.getError("formationId")}>
               <Select
                 value={form.formationId}
-                disabled={missingPrereq}
                 // Le centre est choisi parmi ceux où la formation est proposée.
                 onChange={(v) => update({ formationId: v, centerId: formations.find((f) => f.id === v)?.centers[0]?.id ?? "" }, true)}
                 onBlur={() => validation.markTouched("formationId")}
@@ -129,7 +125,7 @@ export function ClassesStep() {
             <Field label="Centre" error={validation.getError("centerId")}>
               <Select
                 value={form.centerId}
-                disabled={missingPrereq || !form.formationId}
+                disabled={!form.formationId}
                 onChange={(v) => update({ centerId: v }, true)}
                 onBlur={() => validation.markTouched("centerId")}
                 validationState={validation.getState("centerId")}
@@ -139,7 +135,7 @@ export function ClassesStep() {
             </Field>
           </div>
           <Field label="Capacité (nombre de places)" error={validation.getError("capacity")}>
-            <input type="number" min={1} value={form.capacity} disabled={missingPrereq} onChange={(e) => update({ capacity: e.target.value })} {...validation.inputProps("capacity")} className={inputClass(validation.getState("capacity"))} placeholder="Ex : 30" />
+            <input type="number" min={1} value={form.capacity} onChange={(e) => update({ capacity: e.target.value })} {...validation.inputProps("capacity")} className={inputClass(validation.getState("capacity"))} placeholder="Ex : 30" />
           </Field>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <Field label="Date de début (optionnel)">
@@ -150,11 +146,12 @@ export function ClassesStep() {
             </Field>
           </div>
           <div className="flex justify-end">
-            <button type="submit" disabled={isSubmitting || missingPrereq} className={primaryButtonClass}>
+            <button type="submit" disabled={isSubmitting} className={primaryButtonClass}>
               <Plus className="w-4 h-4" /> {isSubmitting ? "Enregistrement..." : "Ajouter la classe"}
             </button>
           </div>
         </form>
+        )}
         <CreatedList
           title="Classes configurées"
           isLoading={isLoading}
@@ -168,7 +165,7 @@ export function ClassesStep() {
       </div>
 
       <Modal isOpen={isImportOpen} onClose={() => setIsImportOpen(false)} title="Importer des classes" className="sm:max-w-3xl">
-        <ImportWizard types={["classes"]} />
+        <ImportWizard types={["classes"]} onNavigateStep={onGoToStep} />
       </Modal>
     </div>
   );

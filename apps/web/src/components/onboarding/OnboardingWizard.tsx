@@ -249,10 +249,10 @@ export function OnboardingWizard() {
               {step === "welcome" && <WelcomeStep state={state} />}
               {step === "appearance" && <AppearanceStep />}
               {step === "centers" && <CentersStep limits={state.limits} />}
-              {step === "formations" && <FormationsStep />}
-              {step === "classes" && <ClassesStep />}
+              {step === "formations" && <FormationsStep onGoToStep={goTo} />}
+              {step === "classes" && <ClassesStep onGoToStep={goTo} />}
               {step === "users" && <UsersStep />}
-              {step === "students" && <StudentsStep limits={state.limits} studentCount={state.counts.activeStudents} />}
+              {step === "students" && <StudentsStep limits={state.limits} studentCount={state.counts.activeStudents} onGoToStep={goTo} />}
               {step === "summary" && <SummaryStep state={state} skippedSteps={skipped} />}
             </main>
           </div>
@@ -277,7 +277,7 @@ export function OnboardingWizard() {
                 disabled={isSaving}
                 className="h-11 pl-1.5 pr-5 rounded-full bg-primary text-primary-foreground text-sm font-semibold shadow-sm hover:opacity-90 active:scale-[0.98] transition-[transform,opacity] inline-flex items-center gap-3 disabled:opacity-50"
               >
-                <span className="w-8 h-8 rounded-full bg-white text-primary flex items-center justify-center shrink-0">
+                <span className="w-8 h-8 rounded-full bg-primary-foreground text-primary flex items-center justify-center shrink-0">
                   {isSaving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Check className="w-4 h-4" />}
                 </span>
                 Accéder à mon espace
@@ -299,7 +299,7 @@ export function OnboardingWizard() {
                 disabled={isSaving}
                 className="h-11 pl-1.5 pr-5 rounded-full bg-primary text-primary-foreground text-sm font-semibold shadow-sm hover:opacity-90 active:scale-[0.98] transition-[transform,opacity] inline-flex items-center gap-3 disabled:opacity-50"
               >
-                <span className="w-8 h-8 rounded-full bg-white text-primary flex items-center justify-center shrink-0">
+                <span className="w-8 h-8 rounded-full bg-primary-foreground text-primary flex items-center justify-center shrink-0">
                   {isSaving ? <Loader2 className="w-4 h-4 animate-spin" /> : <ChevronRight className="w-4 h-4" />}
                 </span>
                 {step === "welcome" ? "Commencer" : "Continuer"}

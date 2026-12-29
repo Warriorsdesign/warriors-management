@@ -59,7 +59,7 @@ export function SiteHeader({ solid = false }: { solid?: boolean }) {
           <div className="lp-header__actions">
             <a href="/login" className="lp-btn lp-btn--plain" style={{ fontWeight: 500 }}>Se connecter</a>
             <a href="/essai" className="lp-btn lp-btn--accent">
-              Essayer gratuitement
+              Créer mon centre
               <span className="lp-btn__dot" aria-hidden="true"><ArrowUpRight className="w-4 h-4" /></span>
             </a>
           </div>
@@ -81,7 +81,7 @@ export function SiteHeader({ solid = false }: { solid?: boolean }) {
             {LINKS.map((l) => <a key={l.href} href={l.href} onClick={() => setOpen(false)}>{l.label}</a>)}
           </nav>
           <div className="mt-auto grid gap-3">
-            <a href="/essai" className="lp-btn lp-btn--accent lp-btn--plain" onClick={() => setOpen(false)}>Essayer gratuitement</a>
+            <a href="/essai" className="lp-btn lp-btn--accent lp-btn--plain" onClick={() => setOpen(false)}>Créer mon centre</a>
             <a href="/login" className="lp-btn lp-btn--ghost" onClick={() => setOpen(false)}>Se connecter</a>
           </div>
         </div>

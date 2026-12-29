@@ -25,6 +25,7 @@ export const GET = withApiRoute(async (_req, { tx, orgId, userId, perms }) => {
       roles: user.roles,
       status: user.status,
       avatarUrl: user.avatarUrl,
+      tourCompletedAt: user.tourCompletedAt,
       centers: userCenters,
     },
     // Permissions effectives : pilotent le menu et l'affichage (le serveur reste la barrière).

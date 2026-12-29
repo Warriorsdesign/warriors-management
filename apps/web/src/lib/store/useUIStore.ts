@@ -7,9 +7,11 @@ export interface TopbarAction {
 
 interface UIState {
   isMobileMenuOpen: boolean;
+  openMobileMenu: () => void;
   toggleMobileMenu: () => void;
   closeMobileMenu: () => void;
   isSidebarCollapsed: boolean;
+  setSidebarCollapsed: (collapsed: boolean) => void;
   toggleSidebar: () => void;
   toastMessage: string | null;
   toastType: 'success' | 'error' | null;
@@ -26,9 +28,11 @@ interface UIState {
 
 export const useUIStore = create<UIState>((set) => ({
   isMobileMenuOpen: false,
+  openMobileMenu: () => set({ isMobileMenuOpen: true }),
   toggleMobileMenu: () => set((state) => ({ isMobileMenuOpen: !state.isMobileMenuOpen })),
   closeMobileMenu: () => set({ isMobileMenuOpen: false }),
   isSidebarCollapsed: false,
+  setSidebarCollapsed: (collapsed) => set({ isSidebarCollapsed: collapsed }),
   toggleSidebar: () => set((state) => ({ isSidebarCollapsed: !state.isSidebarCollapsed })),
   toastMessage: null,
   toastType: null,

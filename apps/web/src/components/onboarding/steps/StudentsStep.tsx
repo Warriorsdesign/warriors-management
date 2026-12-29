@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useMemo, useState } from "react";
-import { FileSpreadsheet, GraduationCap, Info, Plus, UserPlus } from "lucide-react";
+import { FileSpreadsheet, GraduationCap, Plus, UserPlus } from "lucide-react";
 import { useStudents, createStudent } from "@/lib/hooks/useStudents";
 import { useClasses } from "@/lib/hooks/useClasses";
 import { useCenters } from "@/lib/hooks/useCenters";
@@ -13,6 +13,8 @@ import type { Gender, IntervalType, PaymentMethod } from "@/lib/types/enums";
 import { Select } from "@/components/ui/select";
 import { DatePicker } from "@/components/ui/date-picker";
 import { ImportWizard } from "@/components/import/ImportWizard";
+import { PrerequisiteNotice } from "@/components/ui/prerequisite-notice";
+import { resolvePrerequisite, type OnboardingPrereqStep } from "@/lib/business/prerequisites";
 import { cn } from "@/lib/utils";
 import {
   useLiveValidation,
@@ -40,11 +42,26 @@ const OPTIONAL_FIELDS = ["email", "registrationFee", "installmentsCount"] as con
 
 type Mode = "import" | "manual";
 
-export function StudentsStep({ limits, studentCount }: { limits: OnboardingStateDTO["limits"]; studentCount: number }) {
+export function StudentsStep({
+  limits,
+  studentCount,
+  onGoToStep,
+}: {
+  limits: OnboardingStateDTO["limits"];
+  studentCount: number;
+  onGoToStep?: (step: OnboardingPrereqStep) => void;
+}) {
   const { data: students, meta, isLoading } = useStudents({ page: 1, pageSize: 8 });
-  const { classes } = useClasses();
-  const { centers } = useCenters();
-  const { formations } = useFormations();
+  const { classes, isLoading: isClassesLoading } = useClasses();
+  const { centers, isLoading: isCentersLoading } = useCenters();
+  const { formations, isLoading: isFormationsLoading } = useFormations();
+  const missingPrereq = resolvePrerequisite("student", {
+    isLoading: isCentersLoading || isFormationsLoading || isClassesLoading,
+    centers: centers.length,
+    formations: formations.length,
+    classes: classes.length,
+    openClasses: classes.filter((c) => c.status === "ouverte").length,
+  });
   const [mode, setMode] = useState<Mode>("import");
   const [form, setForm] = useState(EMPTY);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -162,20 +179,20 @@ export function StudentsStep({ limits, studentCount }: { limits: OnboardingState
 
       <QuotaNote used={studentCount} max={limits?.maxStudents} noun="étudiants" />
 
-      {classes.length === 0 && (
-        <div className="flex gap-2 p-3 text-sm text-amber-800 bg-amber-50 border border-amber-100 rounded-md">
-          <Info className="w-4 h-4 mt-0.5 shrink-0" />
-          <span>
-            Chaque étudiant doit appartenir à une classe. Créez vos classes à l’étape précédente, ou importez successivement
-            vos formations, puis vos classes, puis vos étudiants ci-dessous.
-          </span>
-        </div>
-      )}
-
       <div className="grid grid-cols-1 xl:grid-cols-5 gap-6 items-start">
         <div className="xl:col-span-3 rounded-xl border border-border bg-card p-5">
           {mode === "import" ? (
-            <ImportWizard types={["students", "classes", "formations"]} defaultType={classes.length === 0 ? "formations" : "students"} />
+            <ImportWizard
+              types={["students", "classes", "formations"]}
+              defaultType={classes.length === 0 ? "formations" : "students"}
+              onNavigateStep={onGoToStep}
+            />
+          ) : missingPrereq ? (
+            <PrerequisiteNotice
+              issue={missingPrereq}
+              onNavigateStep={onGoToStep}
+              className="border-0 p-2 bg-transparent"
+            />
           ) : (
             <form onSubmit={handleSubmit} className="space-y-4" noValidate data-live-form="true">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">

@@ -4,10 +4,12 @@ import React, { useMemo, useState } from "react";
 import { Plus, Edit, Search, X, Check, MoreHorizontal, Trash2, Lock } from "lucide-react";
 import { formatCurrency, cn } from "@/lib/utils";
 import { Modal } from "@/components/ui/modal";
+import { PrerequisiteNotice } from "@/components/ui/prerequisite-notice";
 import { Badge } from "@/components/ui/badge";
 import { Select } from "@/components/ui/select";
 import { FieldError } from "@/components/ui/field-feedback";
 import { TableSkeleton } from "@/components/ui/skeleton";
+import { resolvePrerequisite } from "@/lib/business/prerequisites";
 import { useFormations, createFormation, updateFormation, deleteFormation, renameFormationLevel } from "@/lib/hooks/useFormations";
 import { useCenters } from "@/lib/hooks/useCenters";
 import { useStudents } from "@/lib/hooks/useStudents";
@@ -30,7 +32,11 @@ export default function FormationsPage() {
   const debouncedSearch = useDebouncedValue(searchQuery);
   const selectedCenterIds = useUIStore((state) => state.selectedCenterIds);
   const { formations, isLoading } = useFormations({ search: debouncedSearch, centerId: selectedCenterIds });
-  const { centers } = useCenters();
+  const { centers, isLoading: isCentersLoading } = useCenters();
+  const missingPrereq = resolvePrerequisite("formation", {
+    isLoading: isCentersLoading,
+    centers: centers.length,
+  });
   const canWrite = useCan("formations", "write");
   const { roles } = useSession();
   // Formation enseignée dans plusieurs centres : modification réservée aux administrateurs (contrôlé aussi côté API).
@@ -398,6 +404,13 @@ export default function FormationsPage() {
         onClose={() => !isSubmitting && setIsModalOpen(false)}
         title={editingFormation ? "Éditer la formation" : "Créer une formation"}
       >
+        {!editingFormation && missingPrereq ? (
+          <PrerequisiteNotice
+            issue={missingPrereq}
+            onClose={() => setIsModalOpen(false)}
+            className="border-0 p-2 bg-transparent"
+          />
+        ) : (
         <form onSubmit={handleFormSubmit} className="space-y-4 pt-2" noValidate data-live-form="true">
           <div className="space-y-2">
             <label className="text-sm font-medium">Nom de la formation</label>
@@ -540,6 +553,7 @@ export default function FormationsPage() {
             </button>
           </div>
         </form>
+        )}
       </Modal>
 
       <Modal

@@ -8,10 +8,11 @@ import { GlobalErrorModal } from "@/components/ui/GlobalErrorModal";
 import { OnboardingBanner } from "@/components/onboarding/OnboardingBanner";
 import { PageAccessGuard } from "@/components/auth/PageAccessGuard";
 import { ThemeReset, ThemeSync } from "@/components/layout/ThemeSync";
+import { ProductTour } from "@/components/tour/ProductTour";
 
 export function LayoutWrapper({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
-  const isLoginPage = pathname === "/login";
+  const isAuthPage = pathname === "/login" || pathname === "/essai";
   const isAdminPath = pathname.startsWith("/admin");
   const isFullScreen = pathname === "/onboarding" || pathname === "/change-password";
 
@@ -28,10 +29,10 @@ export function LayoutWrapper({ children }: { children: React.ReactNode }) {
     );
   }
 
-  if (isLoginPage || isAdminPath) {
+  if (isAuthPage || isAdminPath) {
     return (
       <main className="flex-1 min-h-screen">
-        {isAdminPath && <ThemeReset />}
+        <ThemeReset />
         {children}
         <GlobalErrorModal />
       </main>
@@ -42,7 +43,7 @@ export function LayoutWrapper({ children }: { children: React.ReactNode }) {
     <div className="flex min-h-screen bg-background">
       <ThemeSync />
       <Sidebar />
-      <div className="flex-1 flex flex-col min-w-0 bg-[#FAFAFA] dark:bg-slate-900/10">
+      <div className="flex-1 flex flex-col min-w-0 bg-[#E0E0E0] dark:bg-background">
         <Topbar />
         <main className="flex-1 p-4 sm:p-6 lg:px-12 lg:py-10 overflow-x-hidden">
           <OnboardingBanner />
@@ -51,6 +52,7 @@ export function LayoutWrapper({ children }: { children: React.ReactNode }) {
       </div>
       <Toast />
       <GlobalErrorModal />
+      <ProductTour />
     </div>
   );
 }

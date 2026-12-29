@@ -78,11 +78,11 @@ export function Sidebar() {
   };
 
   const sections = [
-    { title: "Pilotage", items: [{ name: "Tableau de bord", href: "/", icon: LayoutDashboard, resource: null }] },
-    { title: "Gestion", items: gestionItems.filter((item) => canRead(item.resource)) },
+    { key: "pilotage", title: "Pilotage", items: [{ name: "Tableau de bord", href: "/", icon: LayoutDashboard, resource: null }] },
+    { key: "gestion", title: "Gestion", items: gestionItems.filter((item) => canRead(item.resource)) },
     // Finances : section masquée si le rôle n'a accès à aucun de ses modules
-    { title: "Finances", items: financesItems.filter((item) => canRead(item.resource)) },
-    { title: "Administration", items: adminItems.filter((item) => canRead(item.resource)) },
+    { key: "finances", title: "Finances", items: financesItems.filter((item) => canRead(item.resource)) },
+    { key: "administration", title: "Administration", items: adminItems.filter((item) => canRead(item.resource)) },
   ].filter((section) => section.items.length > 0);
 
   const isActive = (href: string) => (href === "/" ? pathname === "/" : pathname.startsWith(href));
@@ -150,7 +150,7 @@ export function Sidebar() {
 
           <nav className="p-4 flex-1 overflow-y-auto overflow-x-hidden scrollbar-thin">
             {sections.map((section) => (
-              <div key={section.title} className="mb-6">
+              <div key={section.key} data-tour={`nav-${section.key}`} className="mb-6">
                 {/* Titre de section : s'estompe et se replie en hauteur, sans saut. */}
                 <p
                   aria-hidden={collapsed}
@@ -196,7 +196,7 @@ export function Sidebar() {
               onClick={logout}
               aria-label="Déconnexion"
               title={collapsed ? "Déconnexion" : undefined}
-              className="w-full flex items-center gap-3 h-10 px-3 rounded-lg text-sm font-medium text-red-600 hover:bg-red-50 hover:text-red-700 transition-colors duration-200"
+              className="w-full flex items-center gap-3 h-10 px-3 rounded-lg text-sm font-medium text-red-600 hover:bg-red-600 hover:text-white dark:text-red-400 dark:hover:bg-red-600 dark:hover:text-white transition-colors duration-200"
             >
               <LogOut className="w-5 h-5 flex-shrink-0" />
               <span className={fadeText(collapsed)}>Déconnexion</span>

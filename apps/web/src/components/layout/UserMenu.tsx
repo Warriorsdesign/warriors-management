@@ -7,6 +7,7 @@ import { usePathname } from "next/navigation";
 import { CreditCard, LogOut, Settings, User as UserIcon, type LucideIcon } from "lucide-react";
 import { useCan, useSession } from "@/lib/hooks/useSession";
 import { logout } from "@/lib/auth/logout";
+import { ColorModeSwitch } from "@/components/ui/color-mode-switch";
 import { cn } from "@/lib/utils";
 
 interface MenuLink {
@@ -141,7 +142,7 @@ export function UserMenu() {
         aria-hidden={!open}
         data-open={open ? "true" : "false"}
         onKeyDown={handleMenuKeyDown}
-        className="user-menu-panel absolute right-0 top-full mt-3 w-64 bg-card border border-border rounded-2xl shadow-lg p-2 z-50"
+        className="user-menu-panel absolute right-0 top-full mt-3 w-[272px] bg-card border border-border rounded-2xl shadow-lg p-2 z-50"
       >
         {user && (
           <div className="px-3 py-2.5 mb-1 border-b border-border">
@@ -159,12 +160,22 @@ export function UserMenu() {
 
         <div className="my-1 border-t border-border" role="separator" />
 
+        <div className="px-2 pt-1 pb-1.5">
+          <p className="px-1 pb-1.5 text-[11px] font-medium text-muted-foreground">Thème</p>
+          <ColorModeSwitch variant="compact" />
+        </div>
+
+        <div className="my-1 border-t border-border" role="separator" />
+
         <button
           type="button"
           role="menuitem"
           tabIndex={-1}
           onClick={() => { setOpen(false); void logout(); }}
-          className={cn(itemClass, "text-red-600 hover:bg-red-50 hover:text-red-700 focus-visible:bg-red-50 focus-visible:text-red-700")}
+          className={cn(
+            itemClass,
+            "text-red-600 hover:bg-red-600 hover:text-white focus-visible:bg-red-600 focus-visible:text-white dark:text-red-400 dark:hover:bg-red-600 dark:hover:text-white dark:focus-visible:bg-red-600 dark:focus-visible:text-white"
+          )}
         >
           <LogOut className="w-4 h-4 flex-shrink-0" />
           Déconnexion

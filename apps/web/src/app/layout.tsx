@@ -19,17 +19,20 @@ export default function RootLayout({
 }: Readonly<{
   children: React.ReactNode;
 }>) {
+  const isPublicSite = headers().get("x-wm-public-site") === "1";
+
   return (
     <html lang="fr" suppressHydrationWarning>
       <head>
-        {/* Couleur de l'organisation remise avant le premier affichage (pas de flash de la couleur par défaut). */}
-        <script dangerouslySetInnerHTML={{ __html: THEME_BOOTSTRAP }} />
+        <meta name="color-scheme" content={isPublicSite ? "light" : "light dark"} />
+        {/* Mode clair/sombre et couleur de l'organisation remis avant le premier affichage. */}
+        {!isPublicSite && <script dangerouslySetInnerHTML={{ __html: THEME_BOOTSTRAP }} />}
       </head>
       <body className={outfit.className}>
         <SWRProvider>
           <FormValidationBridge />
           {/* Site public (landing, essai, informations légales) : sans menu ni barre de l'application. */}
-          {headers().get("x-wm-public-site") === "1" ? children : <LayoutWrapper>{children}</LayoutWrapper>}
+          {isPublicSite ? children : <LayoutWrapper>{children}</LayoutWrapper>}
         </SWRProvider>
       </body>
     </html>

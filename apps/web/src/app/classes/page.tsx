@@ -4,9 +4,11 @@ import React, { useMemo, useState } from "react";
 import { Plus, MoreHorizontal, Edit, Trash2, Search, X } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Modal } from "@/components/ui/modal";
+import { PrerequisiteNotice } from "@/components/ui/prerequisite-notice";
 import { Select } from "@/components/ui/select";
 import { FieldError } from "@/components/ui/field-feedback";
 import { TableSkeleton } from "@/components/ui/skeleton";
+import { resolvePrerequisite } from "@/lib/business/prerequisites";
 import { useClasses, createClass, updateClass, deleteClass } from "@/lib/hooks/useClasses";
 import { useFormations } from "@/lib/hooks/useFormations";
 import { useCenters } from "@/lib/hooks/useCenters";
@@ -25,8 +27,13 @@ import {
 export default function ClassesPage() {
   const selectedCenterIds = useUIStore((state) => state.selectedCenterIds);
   const { classes, isLoading } = useClasses({ centerId: selectedCenterIds });
-  const { formations } = useFormations();
-  const { centers } = useCenters();
+  const { formations, isLoading: isFormationsLoading } = useFormations();
+  const { centers, isLoading: isCentersLoading } = useCenters();
+  const missingPrereq = resolvePrerequisite("class", {
+    isLoading: isCentersLoading || isFormationsLoading,
+    centers: centers.length,
+    formations: formations.length,
+  });
   const canWrite = useCan("classes", "write");
 
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -272,6 +279,13 @@ export default function ClassesPage() {
         onClose={() => !isSubmitting && setIsModalOpen(false)}
         title={editingClass ? "Modifier la classe" : "Créer une nouvelle classe"}
       >
+        {!editingClass && missingPrereq ? (
+          <PrerequisiteNotice
+            issue={missingPrereq}
+            onClose={() => setIsModalOpen(false)}
+            className="border-0 p-2 bg-transparent"
+          />
+        ) : (
         <form onSubmit={handleFormSubmit} className="space-y-4 pt-2" noValidate data-live-form="true">
           <div className="space-y-2">
             <label className="text-sm font-medium">Nom de la classe</label>
@@ -366,6 +380,7 @@ export default function ClassesPage() {
             </button>
           </div>
         </form>
+        )}
       </Modal>
 
       {/* Delete Confirmation Modal */}

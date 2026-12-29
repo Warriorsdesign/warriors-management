@@ -8,7 +8,9 @@ import { FormationCentersField, defaultFormationCenters } from "@/components/for
 import { ApiClientError, revalidateResource } from "@/lib/api/client";
 import { useUIStore } from "@/lib/store/useUIStore";
 import { Modal } from "@/components/ui/modal";
+import { PrerequisiteNotice } from "@/components/ui/prerequisite-notice";
 import { ImportWizard } from "@/components/import/ImportWizard";
+import { resolvePrerequisite, type OnboardingPrereqStep } from "@/lib/business/prerequisites";
 import {
   useLiveValidation,
   validateNonNegativeNumber,
@@ -20,9 +22,13 @@ import { CreatedList, Field, StepHeader, inputClass, primaryButtonClass, seconda
 const fmt = (n: number) => new Intl.NumberFormat("fr-FR").format(n);
 const EMPTY = { name: "", duration: "", totalCost: "", hasLevels: false, levelCount: "" };
 
-export function FormationsStep() {
+export function FormationsStep({ onGoToStep }: { onGoToStep?: (step: OnboardingPrereqStep) => void }) {
   const { formations, isLoading } = useFormations();
-  const { centers } = useCenters();
+  const { centers, isLoading: isCentersLoading } = useCenters();
+  const missingPrereq = resolvePrerequisite("formation", {
+    isLoading: isCentersLoading,
+    centers: centers.length,
+  });
   const [centerIds, setCenterIds] = useState<string[]>([]);
   // Un seul centre créé à l'étape précédente : pré-sélectionné.
   useEffect(() => {
@@ -101,6 +107,9 @@ export function FormationsStep() {
         </button>
       </div>
       <div className="grid grid-cols-1 xl:grid-cols-2 gap-6 items-start">
+        {missingPrereq ? (
+          <PrerequisiteNotice issue={missingPrereq} onNavigateStep={onGoToStep} />
+        ) : (
         <form onSubmit={handleSubmit} className="rounded-xl border border-border bg-card p-5 space-y-4" noValidate data-live-form="true">
           <h3 className="text-sm font-semibold text-foreground">Ajouter une formation</h3>
           <Field label="Nom de la formation" error={validation.getError("name")}>
@@ -140,6 +149,7 @@ export function FormationsStep() {
             </button>
           </div>
         </form>
+        )}
         <CreatedList
           title="Formations configurées"
           isLoading={isLoading}
@@ -153,7 +163,7 @@ export function FormationsStep() {
       </div>
 
       <Modal isOpen={isImportOpen} onClose={() => setIsImportOpen(false)} title="Importer des formations" className="sm:max-w-3xl">
-        <ImportWizard types={["formations"]} />
+        <ImportWizard types={["formations"]} onNavigateStep={onGoToStep} />
       </Modal>
     </div>
   );

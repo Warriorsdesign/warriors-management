@@ -4,12 +4,17 @@ import React, { useMemo, useState } from "react";
 import { Plus, MoreHorizontal, Edit, Trash2, Search, X, ChevronLeft, ChevronRight } from "lucide-react";
 import { cn, formatCurrency } from "@/lib/utils";
 import { Modal } from "@/components/ui/modal";
+import { PrerequisiteNotice } from "@/components/ui/prerequisite-notice";
 import { Select } from "@/components/ui/select";
 import { DatePicker } from "@/components/ui/date-picker";
 import { FieldError } from "@/components/ui/field-feedback";
 import { TableSkeleton } from "@/components/ui/skeleton";
 import { usePayments, createPayment, updatePayment, deletePayment } from "@/lib/hooks/usePayments";
+import { useCenters } from "@/lib/hooks/useCenters";
+import { useFormations } from "@/lib/hooks/useFormations";
+import { useClasses } from "@/lib/hooks/useClasses";
 import { useStudents } from "@/lib/hooks/useStudents";
+import { resolvePrerequisite } from "@/lib/business/prerequisites";
 import { useCan } from "@/lib/hooks/useSession";
 import { useDebouncedValue } from "@/lib/hooks/useDebouncedValue";
 import { ApiClientError } from "@/lib/api/client";
@@ -38,7 +43,17 @@ export default function PaymentsPage() {
   const debouncedSearch = useDebouncedValue(searchQuery);
   const selectedCenterIds = useUIStore((state) => state.selectedCenterIds);
   const { data: payments, meta, isLoading } = usePayments({ search: debouncedSearch, centerId: selectedCenterIds, page, pageSize: 10 });
-  const { data: students } = useStudents({ pageSize: 100 });
+  const { centers, isLoading: isCentersLoading } = useCenters();
+  const { formations, isLoading: isFormationsLoading } = useFormations();
+  const { classes, isLoading: isClassesLoading } = useClasses();
+  const { data: students, isLoading: isStudentsLoading } = useStudents({ pageSize: 100 });
+  const missingPrereq = resolvePrerequisite("payment", {
+    isLoading: isCentersLoading || isFormationsLoading || isClassesLoading || isStudentsLoading,
+    centers: centers.length,
+    formations: formations.length,
+    classes: classes.length,
+    students: students.length,
+  });
 
   React.useEffect(() => {
     setPage(1);
@@ -308,6 +323,13 @@ export default function PaymentsPage() {
         title={editingPayment ? "Modifier le paiement" : "Enregistrer un paiement"}
         contentClassName="overflow-visible"
       >
+        {!editingPayment && missingPrereq ? (
+          <PrerequisiteNotice
+            issue={missingPrereq}
+            onClose={() => setIsModalOpen(false)}
+            className="border-0 p-2 bg-transparent"
+          />
+        ) : (
         <form onSubmit={handleFormSubmit} className="space-y-4 pt-2" noValidate data-live-form="true">
 
           <div className="space-y-2 relative z-50">
@@ -410,6 +432,7 @@ export default function PaymentsPage() {
             </button>
           </div>
         </form>
+        )}
       </Modal>
 
       {/* Delete Confirmation Modal */}

@@ -9,6 +9,11 @@ import type { ImportAnalysisDTO, ImportType } from "@/lib/api/types";
 import {
   analyzeImport, commitImport, downloadImportErrorReport, downloadImportTemplate,
 } from "@/lib/hooks/useImport";
+import { useCenters } from "@/lib/hooks/useCenters";
+import { useFormations } from "@/lib/hooks/useFormations";
+import { useClasses } from "@/lib/hooks/useClasses";
+import { resolvePrerequisite, type OnboardingPrereqStep } from "@/lib/business/prerequisites";
+import { PrerequisiteNotice } from "@/components/ui/prerequisite-notice";
 import { useUIStore } from "@/lib/store/useUIStore";
 import { cn } from "@/lib/utils";
 
@@ -24,6 +29,7 @@ interface ImportWizardProps {
   types: ImportType[];
   defaultType?: ImportType;
   onImported?: (type: ImportType, imported: number) => void;
+  onNavigateStep?: (step: OnboardingPrereqStep) => void;
 }
 
 const fmt = (n: number) => new Intl.NumberFormat("fr-FR").format(n);
@@ -33,7 +39,10 @@ const fmt = (n: number) => new Intl.NumberFormat("fr-FR").format(n);
  * écriture) -> rapport -> confirmation -> insertion. La validation fait foi côté serveur ;
  * ce composant ne fait qu'afficher son résultat.
  */
-export function ImportWizard({ types, defaultType, onImported }: ImportWizardProps) {
+export function ImportWizard({ types, defaultType, onImported, onNavigateStep }: ImportWizardProps) {
+  const { centers, isLoading: isCentersLoading } = useCenters();
+  const { formations, isLoading: isFormationsLoading } = useFormations();
+  const { classes, isLoading: isClassesLoading } = useClasses();
   const [type, setType] = useState<ImportType>(defaultType ?? types[0]);
   const [file, setFile] = useState<File | null>(null);
   const [phase, setPhase] = useState<Phase>("select");
@@ -126,6 +135,19 @@ export function ImportWizard({ types, defaultType, onImported }: ImportWizardPro
   const rejected = analysis ? analysis.invalidRows + analysis.duplicateRows : 0;
   const issueRows = new Set(analysis?.issues.map((i) => i.row));
 
+  const targetByImportType = {
+    formations: "formation",
+    classes: "class",
+    students: "student",
+  } as const;
+  const importPrereq = resolvePrerequisite(targetByImportType[type], {
+    isLoading: isCentersLoading || isFormationsLoading || isClassesLoading,
+    centers: centers.length,
+    formations: formations.length,
+    classes: classes.length,
+    openClasses: classes.filter((c) => c.status === "ouverte").length,
+  });
+
   return (
     <div className="space-y-5">
       {types.length > 1 && (
@@ -151,7 +173,9 @@ export function ImportWizard({ types, defaultType, onImported }: ImportWizardPro
         </div>
       )}
 
-      {phase !== "done" && (
+      {phase === "select" && importPrereq ? (
+        <PrerequisiteNotice issue={importPrereq} onNavigateStep={onNavigateStep} />
+      ) : phase !== "done" && (
         <ol className="space-y-4">
           <li className="flex gap-3">
             <span className="w-6 h-6 shrink-0 rounded-full bg-secondary text-xs font-semibold flex items-center justify-center">1</span>

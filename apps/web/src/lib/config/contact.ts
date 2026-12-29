@@ -3,7 +3,7 @@
  * fin d'essai. Provisoires : à mettre à jour ici uniquement.
  */
 export const CONTACT = {
-  email: 'warriorsdesigner@gmail.com',
+  email: 'contact@warriorsmanagement.com',
   /** Numéro affiché (format local camerounais). */
   whatsappDisplay: '693 82 09 14',
   /** Numéro international sans « + » pour les liens wa.me. */

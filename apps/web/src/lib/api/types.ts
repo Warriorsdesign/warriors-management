@@ -20,6 +20,7 @@ export interface SessionUser {
   roles: string[]; // noms de rôles (système ou créés par l'organisation)
   status: UserStatus;
   avatarUrl: string | null;
+  tourCompletedAt: string | null;
   centers: { id: string; name: string }[];
 }
 export type SessionPermissions = PermissionGrants;

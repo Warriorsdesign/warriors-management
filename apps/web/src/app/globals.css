@@ -4,6 +4,7 @@
 
 @layer base {
   :root {
+    color-scheme: light;
     --background: #F4F4F4;
     --foreground: #171717;
     --card: #FFFFFF;
@@ -29,25 +30,27 @@
   }
 
   .dark {
-    --background: #020617; /* Slate 950 */
-    --foreground: #F8FAFC;
-    --card: #0F172A; /* Slate 900 */
-    --card-foreground: #F8FAFC;
-    --popover: #0F172A;
-    --popover-foreground: #F8FAFC;
-    --primary: #6366F1; /* Indigo 500 */
-    --primary-foreground: #FFFFFF;
-    --secondary: #1E293B;
-    --secondary-foreground: #F8FAFC;
-    --muted: #1E293B;
-    --muted-foreground: #94A3B8;
-    --accent: #1E293B;
-    --accent-foreground: #F8FAFC;
-    --destructive: #7F1D1D;
-    --destructive-foreground: #F8FAFC;
-    --border: #1E293B;
-    --input: #1E293B;
-    --ring: #6366F1;
+    color-scheme: dark;
+    --background: #0B0D11;
+    --foreground: #F4F5F7;
+    --card: #14171F;
+    --card-foreground: #F4F5F7;
+    --popover: #181C26;
+    --popover-foreground: #F4F5F7;
+    --primary: #F4F5F7;
+    --primary-foreground: #111113;
+    --primary-soft: #23262F;
+    --secondary: #1E222E;
+    --secondary-foreground: #F4F5F7;
+    --muted: #1A1E28;
+    --muted-foreground: #9CA3AF;
+    --accent: #1E222E;
+    --accent-foreground: #F4F5F7;
+    --destructive: #EF4444;
+    --destructive-foreground: #FFFFFF;
+    --border: #252A36;
+    --input: #252A36;
+    --ring: #F4F5F7;
   }
 }
 
@@ -81,6 +84,16 @@
 [data-validation="invalid"]:focus-visible {
   border-color: #dc2626 !important;
   box-shadow: 0 0 0 2px rgba(239, 68, 68, 0.22);
+}
+
+.dark [data-validation="valid"] {
+  border-color: #10b981 !important;
+  background-color: rgba(16, 185, 129, 0.14);
+}
+
+.dark [data-validation="invalid"] {
+  border-color: #ef4444 !important;
+  background-color: rgba(239, 68, 68, 0.15);
 }
 
 @media (prefers-reduced-motion: no-preference) {
@@ -195,6 +208,119 @@
   }
 }
 
+/* Visite guidée interactive (overlay Spotlight en top-layer avec fallback fixed) */
+.product-tour-overlay {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100dvh;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  overflow: hidden;
+  overscroll-behavior: contain;
+}
+
+.product-tour-overlay:not([data-open="true"]) {
+  display: none;
+}
+
+.product-tour-overlay[data-open="true"] {
+  display: block;
+}
+
+.product-tour-overlay[popover]:is(:popover-open, .\:popover-open) {
+  display: block;
+}
+
+.product-tour-overlay::backdrop {
+  background: transparent;
+  overflow: hidden;
+  overscroll-behavior: contain;
+}
+
+.product-tour-ring {
+  pointer-events: none;
+  position: fixed;
+  border-radius: 14px;
+  border: 2px solid var(--primary);
+  box-shadow: 0 0 0 4px rgba(255, 255, 255, 0.88), 0 12px 32px rgba(15, 23, 42, 0.28);
+}
+
+.dark .product-tour-ring {
+  box-shadow: 0 0 0 4px rgba(244, 245, 247, 0.22), 0 12px 32px rgba(0, 0, 0, 0.55);
+}
+
+.dark .recharts-default-tooltip {
+  background-color: #181C26 !important;
+  border-color: #252A36 !important;
+  color: #F4F5F7 !important;
+}
+
+.dark .recharts-tooltip-label,
+.dark .recharts-tooltip-item {
+  color: #F4F5F7 !important;
+}
+
+.dark .recharts-cartesian-grid line {
+  stroke: #252A36 !important;
+}
+
+.product-tour-card {
+  position: fixed;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .product-tour-ring {
+    transition:
+      top 260ms cubic-bezier(0.22, 1, 0.36, 1),
+      left 260ms cubic-bezier(0.22, 1, 0.36, 1),
+      width 260ms cubic-bezier(0.22, 1, 0.36, 1),
+      height 260ms cubic-bezier(0.22, 1, 0.36, 1),
+      opacity 180ms ease;
+  }
+
+  .product-tour-card {
+    animation: product-tour-card-in 240ms cubic-bezier(0.22, 1, 0.36, 1);
+    transition:
+      top 240ms cubic-bezier(0.22, 1, 0.36, 1),
+      left 240ms cubic-bezier(0.22, 1, 0.36, 1),
+      transform 240ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+}
+
+@keyframes product-tour-card-in {
+  from {
+    opacity: 0;
+    filter: blur(2px);
+  }
+  to {
+    opacity: 1;
+    filter: blur(0);
+  }
+}
+
+/* Transition mobile discrète entre Connexion et Inscription */
+@media (prefers-reduced-motion: no-preference) {
+  .auth-mobile-fade {
+    animation: auth-mobile-fade-in 240ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+}
+
+@keyframes auth-mobile-fade-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
 @media print {
   @page {
     size: A5 portrait;
@@ -202,9 +328,11 @@
   }
   
   html, body {
+    color-scheme: light !important;
     margin: 0 !important;
     padding: 0 !important;
     background-color: white !important;
+    color: #171717 !important;
     -webkit-print-color-adjust: exact !important;
     print-color-adjust: exact !important;
   }

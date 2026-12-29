@@ -1,16 +1,11 @@
 "use client";
 
 import React from "react";
-import { BadgeCheck, FileSpreadsheet, SkipForward, Sparkles, TimerReset } from "lucide-react";
+import { FileSpreadsheet, SkipForward, Sparkles, TimerReset } from "lucide-react";
 import type { OnboardingStateDTO } from "@/lib/api/types";
 import { ONBOARDING_STEPS } from "@/lib/onboarding/steps";
 
 const CONFIGURABLE_KEYS = new Set(["appearance", "centers", "formations", "classes", "users", "students"]);
-
-const fmtLimit = (n: number, noun: string) =>
-  n === -1 ? `${noun} illimités` : `jusqu'à ${new Intl.NumberFormat("fr-FR").format(n)} ${noun}`;
-const capitalize = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
-const titleCase = (s: string) => s.charAt(0).toUpperCase() + s.slice(1).toLowerCase();
 
 const TIPS = [
   {
@@ -84,16 +79,6 @@ export function WelcomeStep({ state }: { state: OnboardingStateDTO }) {
           ))}
         </ol>
       </div>
-
-      {state.limits && (
-        <div className="inline-flex items-center gap-2.5 px-3.5 py-2 rounded-xl bg-primary-soft text-primary text-xs font-medium">
-          <BadgeCheck className="w-4 h-4 shrink-0" />
-          <span>
-            {titleCase(state.limits.planName)} : {capitalize(fmtLimit(state.limits.maxCenters, "centres"))},{" "}
-            {fmtLimit(state.limits.maxStudents, "étudiants")}
-          </span>
-        </div>
-      )}
     </div>
   );
 }

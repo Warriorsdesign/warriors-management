@@ -141,7 +141,7 @@ export function DashboardFilterBar({
     <div className="flex flex-wrap items-center justify-end gap-2.5">
       <div ref={periodContainerRef} className="relative max-w-full">
         <div className="inline-flex items-center h-10 p-1 bg-card border border-border rounded-xl shadow-sm">
-          <div ref={trackRef} role="group" aria-label="Période" className="relative flex items-center gap-0.5 h-full">
+          <div ref={trackRef} role="group" aria-label="Période" className="relative isolate flex items-center gap-0.5 h-full">
             <span
               aria-hidden="true"
               style={{
@@ -190,7 +190,7 @@ export function DashboardFilterBar({
           aria-label="Période personnalisée"
           aria-hidden={!customPopoverOpen}
           data-open={customPopoverOpen ? "true" : "false"}
-          className="filter-popover absolute right-0 top-full mt-2 z-40 w-[320px] sm:w-[360px] bg-card border border-border rounded-2xl shadow-lg p-4"
+          className="filter-popover absolute right-0 top-full mt-2 z-20 w-[320px] sm:w-[360px] bg-card border border-border rounded-2xl shadow-lg p-4"
         >
           <div className="flex items-center justify-between mb-3">
             <p className="text-sm font-semibold text-foreground">Période personnalisée</p>
@@ -277,7 +277,7 @@ export function DashboardFilterBar({
         {hasActiveFilters && (
           <span
             role="tooltip"
-            className="pointer-events-none absolute right-0 top-full mt-2 px-2.5 py-1 rounded-lg bg-foreground text-background text-[11px] font-medium whitespace-nowrap opacity-0 group-hover:opacity-100 transition-opacity duration-150 shadow-md z-40"
+            className="pointer-events-none absolute right-0 top-full mt-2 px-2.5 py-1 rounded-lg bg-foreground text-background text-[11px] font-medium whitespace-nowrap opacity-0 group-hover:opacity-100 transition-opacity duration-150 shadow-md z-20"
           >
             Réinitialiser les filtres
           </span>

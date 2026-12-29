@@ -54,3 +54,12 @@ export async function changeOwnPassword(input: ChangePasswordInput) {
     body: JSON.stringify(input),
   });
 }
+
+export async function markTourCompleted(completed = true) {
+  const result = await apiFetch<{ tourCompletedAt: string | null }>('/api/users/me/tour', {
+    method: 'POST',
+    body: JSON.stringify({ completed }),
+  });
+  await revalidateResource('/api/auth/me');
+  return result;
+}

@@ -10,7 +10,7 @@ import { LandingMotion, MOTION_BOOTSTRAP } from "./LandingMotion";
 import { SiteFooter, SiteHeader } from "./SiteChrome";
 import { CONTACT, whatsappLink } from "@/lib/config/contact";
 
-const TRIAL_CTA = "Essayer gratuitement";
+const TRIAL_CTA = "Créer mon centre";
 
 function TrialButton({ variant = "primary" }: { variant?: "primary" | "accent" | "light" }) {
   return (
@@ -142,14 +142,26 @@ const FAQ: AccordionItem[] = [
     content: <p className="lp-muted max-w-[65ch]">Oui. Vous les suivez ensemble ou un par un, et vous créez autant de centres que nécessaire.</p>,
   },
   {
-    title: "Je dois tout ressaisir ?",
-    content: <p className="lp-muted max-w-[65ch]">Non. Formations, classes et étudiants s’importent depuis Excel, chaque ligne vérifiée avant l’import.</p>,
-  },
-  {
-    title: "Y a-t-il un engagement ou une carte bancaire demandée ?",
+    title: "Je fonctionne sur papier ou sur Excel, je dois tout ressaisir ?",
     content: (
       <p className="lp-muted max-w-[65ch]">
-        Non. Vous créez votre espace gratuitement, sans carte bancaire et sans prélèvement automatique. Toutes vos données vous appartiennent et restent conservées.
+        Non. Si vous avez déjà des fichiers Excel, vos formations, classes et étudiants s’importent en quelques clics après vérification. Si vous travaillez encore sur cahier, vous pouvez enregistrer vos étudiants au fur et à mesure, et notre équipe vous accompagne sur WhatsApp pour bien démarrer.
+      </p>
+    ),
+  },
+  {
+    title: "Est-ce vraiment gratuit ? Que se passe-t-il après ?",
+    content: (
+      <p className="lp-muted max-w-[65ch]">
+        Oui, l&apos;accès complet est 100 % gratuit pendant notre phase de lancement, sans carte bancaire et sans engagement. Si des formules payantes sont mises en place plus tard, vous serez prévenu à l&apos;avance, vous bénéficierez d&apos;un tarif préférentiel en tant que premier centre, et vous resterez libre de continuer ou d&apos;exporter toutes vos données sur Excel.
+      </p>
+    ),
+  },
+  {
+    title: "Puis-je suivre mon centre depuis mon téléphone ?",
+    content: (
+      <p className="lp-muted max-w-[65ch]">
+        Oui. Warriors Management fonctionne sur ordinateur comme sur smartphone, directement depuis votre navigateur. Vous pouvez vérifier vos encaissements et vos impayés du jour où que vous soyez.
       </p>
     ),
   },
@@ -175,7 +187,7 @@ export function Landing() {
                 Sachez chaque jour ce qui se passe dans votre centre de formation.
               </h1>
               <p className="lp-lead mt-6" data-reveal>
-                Inscriptions, paiements et dépenses au même endroit. Essayez toutes les fonctionnalités gratuitement, sans carte ni engagement.
+                Suivez vos inscriptions, vos encaissements et vos dépenses au même endroit. Repérez les échéances à venir et les impayés, pour un centre ou plusieurs.
               </p>
               <div className="lp-hero__actions mt-8" data-reveal>
                 <TrialButton />
@@ -257,10 +269,10 @@ export function Landing() {
               </article>
 
               <article className="lp-tile lp-tile--soft" data-reveal>
-                <p className="lp-tile__label">Import Excel</p>
+                <p className="lp-tile__label">Démarrage rapide</p>
                 <div className="pr-14">
                   <p className="lp-tile__value lp-stat__value" data-count="5000">5 000</p>
-                  <p className="lp-tile__text">lignes par fichier, vérifiées avant l’import.</p>
+                  <p className="lp-tile__text">lignes Excel vérifiées avant import, ou démarrage accompagné depuis vos registres papier.</p>
                 </div>
                 <span className="lp-tile__corner" aria-hidden="true"><FileSpreadsheet className="w-5 h-5" /></span>
               </article>
@@ -274,15 +286,15 @@ export function Landing() {
         {/* 5. Accès gratuit */}
         <section id="acces-gratuit" className="lp-section scroll-mt-20">
           <div className="lp-wrap">
-            <h2 className="lp-h2 max-w-[22ch]" data-reveal>Essayez gratuitement. Sans limites.</h2>
+            <h2 className="lp-h2 max-w-[22ch]" data-reveal>Démarrez gratuitement, sans mauvaise surprise.</h2>
             <p className="lp-lead mt-4" data-reveal>
-              Créez votre établissement aujourd’hui et gérez votre activité en conditions réelles, gratuitement et sans engagement.
+              Testez Warriors Management aujourd’hui et gérez votre activité en conditions réelles, l&apos;accès complet est 100 % gratuit pendant notre phase de lancement.
             </p>
             <div className="lp-plans mt-12" data-stagger>
               <div className="lp-card lp-plan lp-plan--featured" data-reveal>
                 <div className="flex items-center justify-between gap-3">
                   <h3 className="lp-h3">Accès complet</h3>
-                  <span className="lp-plan__badge">Sans engagement</span>
+                  <span className="lp-plan__badge">Phase de lancement</span>
                 </div>
                 <p className="mt-1 text-[15px] lp-muted">Toutes les fonctionnalités, avec vos vraies données.</p>
                 <p className="mt-6 flex items-baseline gap-1.5 flex-wrap">
@@ -294,7 +306,7 @@ export function Landing() {
                     "Centres et apprenants illimités",
                     "Suivi des inscriptions, paiements, dépenses et rapports",
                     "Import Excel vérifié et rôles personnalisés par centre",
-                    "Sans carte bancaire ni engagement",
+                    "Sans carte bancaire, sans engagement, et tarif préférentiel garanti pour les premiers centres",
                   ].map((item) => (
                     <li key={item} className="flex items-center gap-2.5">
                       <Check className="w-5 h-5 lp-plan__check shrink-0" aria-hidden="true" />
@@ -303,7 +315,7 @@ export function Landing() {
                   ))}
                 </ul>
                 <Link href="/essai" className="lp-btn lp-btn--light mt-8">
-                  Essayer gratuitement
+                  {TRIAL_CTA}
                   <span className="lp-btn__dot" aria-hidden="true"><ArrowUpRight className="w-4 h-4" /></span>
                 </Link>
               </div>
@@ -313,9 +325,9 @@ export function Landing() {
                 <p className="mt-1 text-[15px] lp-muted">Vous restez libre de décider, sans aucune surprise.</p>
                 <ul className="mt-6 space-y-2.5 flex-1">
                   {[
-                    "Aucun prélèvement automatique",
-                    "Toutes vos données restent intégralement conservées",
-                    "Mise en place accompagnée sur WhatsApp si besoin",
+                    "Aucun prélèvement automatique : aucun abonnement ne sera déclenché sans votre accord",
+                    "Vos données vous appartiennent et sont exportables sur Excel à tout moment",
+                    "Mise en place accompagnée gratuitement sur WhatsApp si besoin",
                   ].map((item) => (
                     <li key={item} className="flex items-center gap-2.5">
                       <Check className="w-5 h-5 lp-plan__check shrink-0" aria-hidden="true" />
