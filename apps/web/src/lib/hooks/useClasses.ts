@@ -1,6 +1,6 @@
 import useSWR from 'swr';
 import { apiFetch, revalidateResource, toQueryString } from '@/lib/api/client';
-import type { ClassDTO, CreateClassInput, UpdateClassInput } from '@/lib/api/types';
+import type { ClassDTO, CreateClassInput, UpdateClassInput, MutationApprovalResult } from '@/lib/api/types';
 
 const KEY = '/api/classes';
 
@@ -22,8 +22,14 @@ export async function updateClass(id: string, input: UpdateClassInput) {
   return classGroup;
 }
 
-export async function deleteClass(id: string) {
-  const result = await apiFetch<{ success: true }>(`${KEY}/${id}`, { method: 'DELETE' });
+export async function deleteClass(id: string, reason?: string) {
+  const result = await apiFetch<MutationApprovalResult>(`${KEY}/${id}`, {
+    method: 'DELETE',
+    body: JSON.stringify({ reason }),
+  });
   await revalidateResource(KEY);
+  await revalidateResource('/api/notifications');
+  await revalidateResource('/api/approvals');
+  await revalidateResource('/api/archives');
   return result;
 }

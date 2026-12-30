@@ -6,7 +6,7 @@ export type StudentStatus =
   | 'en_cours' | 'niveau_terminee' | 'formation_terminee'
   | 'suspendu' | 'nouvel_inscrit' | 'reinscrit' | 'abandonne';
 
-export type InstallmentStatus = 'a_jour' | 'en_retard' | 'solde';
+export type InstallmentStatus = 'a_jour' | 'en_retard' | 'solde' | 'suspendu' | 'abandonne';
 
 export type IntervalType =
   | '1_semaine' | '2_semaines' | '3_semaines'

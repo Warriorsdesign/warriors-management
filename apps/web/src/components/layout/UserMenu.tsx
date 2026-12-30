@@ -4,7 +4,7 @@ import React, { useCallback, useEffect, useRef, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { CreditCard, LogOut, Settings, User as UserIcon, type LucideIcon } from "lucide-react";
+import { CreditCard, Loader2, LogOut, Settings, User as UserIcon, type LucideIcon } from "lucide-react";
 import { useCan, useSession } from "@/lib/hooks/useSession";
 import { logout } from "@/lib/auth/logout";
 import { ColorModeSwitch } from "@/components/ui/color-mode-switch";
@@ -24,6 +24,7 @@ export function UserMenu() {
   const canReadOrg = useCan("organization", "read");
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
+  const [isLoggingOut, setIsLoggingOut] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
   const buttonRef = useRef<HTMLButtonElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
@@ -171,14 +172,20 @@ export function UserMenu() {
           type="button"
           role="menuitem"
           tabIndex={-1}
-          onClick={() => { setOpen(false); void logout(); }}
+          disabled={isLoggingOut}
+          aria-busy={isLoggingOut || undefined}
+          onClick={() => {
+            if (isLoggingOut) return;
+            setIsLoggingOut(true);
+            void logout();
+          }}
           className={cn(
             itemClass,
-            "text-red-600 hover:bg-red-600 hover:text-white focus-visible:bg-red-600 focus-visible:text-white dark:text-red-400 dark:hover:bg-red-600 dark:hover:text-white dark:focus-visible:bg-red-600 dark:focus-visible:text-white"
+            "text-red-600 hover:bg-red-600 hover:text-white focus-visible:bg-red-600 focus-visible:text-white dark:text-red-400 dark:hover:bg-red-600 dark:hover:text-white dark:focus-visible:bg-red-600 dark:focus-visible:text-white disabled:opacity-60 disabled:pointer-events-none"
           )}
         >
-          <LogOut className="w-4 h-4 flex-shrink-0" />
-          Déconnexion
+          {isLoggingOut ? <Loader2 className="w-4 h-4 animate-spin flex-shrink-0" /> : <LogOut className="w-4 h-4 flex-shrink-0" />}
+          {isLoggingOut ? "Déconnexion..." : "Déconnexion"}
         </button>
       </div>
     </div>

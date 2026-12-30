@@ -11,6 +11,7 @@ import type { Role } from "@/lib/types/enums";
 import { Select } from "@/components/ui/select";
 import { MultiSelect } from "@/components/ui/multi-select";
 import { Modal } from "@/components/ui/modal";
+import { LoadingButton } from "@/components/ui/loading-button";
 import { useLiveValidation, validateEmail, validateRequired } from "@/lib/validation/liveField";
 import { CreatedList, Field, StepHeader, inputClass, primaryButtonClass } from "../shared";
 
@@ -114,9 +115,9 @@ export function UsersStep() {
             </Field>
           )}
           <div className="flex justify-end">
-            <button type="submit" disabled={isSubmitting} className={primaryButtonClass}>
-              <Plus className="w-4 h-4" /> {isSubmitting ? "Enregistrement..." : "Créer le compte"}
-            </button>
+            <LoadingButton type="submit" loading={isSubmitting} loadingText="Enregistrement..." icon={<Plus className="w-4 h-4" />} className={primaryButtonClass}>
+              Créer le compte
+            </LoadingButton>
           </div>
         </form>
         <CreatedList

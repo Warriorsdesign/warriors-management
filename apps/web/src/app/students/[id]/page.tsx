@@ -18,8 +18,8 @@ import { useUIStore } from "@/lib/store/useUIStore";
 import type { PaymentDTO } from "@/lib/api/types";
 import type { StudentStatus, PaymentMethod } from "@/lib/types/enums";
 import { formatCurrency } from "@/lib/utils";
-import { Badge } from "@/components/ui/badge";
 import { Modal } from "@/components/ui/modal";
+import { LoadingButton } from "@/components/ui/loading-button";
 import { Select } from "@/components/ui/select";
 import { FieldError } from "@/components/ui/field-feedback";
 import { ReceiptModal } from "@/components/ui/receipt-modal";
@@ -43,7 +43,8 @@ export default function StudentDetailsPage() {
   const studentId = params.id as string;
 
   const { student, isLoading, error } = useStudent(studentId);
-  const { organization } = useSession();
+  const { organization, roles } = useSession();
+  const isAdmin = roles.includes("ADMIN");
   const { classes: allClasses } = useClasses();
   const { formations: allFormations } = useFormations();
   const canWriteStudent = useCan("students", "write");
@@ -207,17 +208,40 @@ export default function StudentDetailsPage() {
 
   const formatStatus = (status: string) => {
     switch (status) {
-      case "en_cours": return "En cours";
-      case "formation_terminee": return "Formation terminée";
-      case "niveau_terminee": return "Niveau terminé";
+      case "en_cours":
+      case "nouvel_inscrit":
+      case "reinscrit":
+      case "niveau_terminee":
+        return "En cours";
+      case "formation_terminee": return "Terminé";
       case "suspendu": return "Suspendu";
-      case "nouvel_inscrit": return "Nouvel inscrit";
-      case "reinscrit": return "Réinscrit";
       case "abandonne": return "Abandonné";
       case "a_jour": return "À jour";
       case "en_retard": return "En retard";
-      case "solde": return "Réglée";
+      case "solde": return "Soldé";
       default: return status.replace(/_/g, ' ');
+    }
+  };
+
+  const getStatusColorClass = (status: string) => {
+    switch (status) {
+      case "en_cours":
+      case "nouvel_inscrit":
+      case "reinscrit":
+      case "niveau_terminee":
+      case "solde":
+        return "text-emerald-600 dark:text-emerald-400";
+      case "formation_terminee":
+        return "text-violet-600 dark:text-violet-400";
+      case "suspendu":
+        return "text-amber-600 dark:text-amber-400";
+      case "abandonne":
+      case "en_retard":
+        return "text-rose-600 dark:text-rose-400";
+      case "a_jour":
+        return "text-blue-600 dark:text-blue-400";
+      default:
+        return "text-foreground";
     }
   };
 
@@ -289,10 +313,27 @@ export default function StudentDetailsPage() {
 
   const handleChangeStatusSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    const needsApproval =
+      !isAdmin &&
+      (statusFormData.status === 'abandonne' || statusFormData.status === 'suspendu') &&
+      statusFormData.status !== student?.currentStatus;
+    if (needsApproval && statusFormData.motif.trim().length < 3) {
+      useUIStore.getState().showToast("Veuillez indiquer un motif (au moins 3 caractères).", "error");
+      return;
+    }
     setIsSubmitting(true);
     try {
-      await changeStudentStatus(studentId, statusFormData.status, statusFormData.motif || undefined);
-      useUIStore.getState().showToast("Statut mis à jour avec succès.", "success");
+      const res = await changeStudentStatus(
+        studentId,
+        statusFormData.status,
+        statusFormData.motif || undefined,
+        needsApproval ? statusFormData.motif.trim() : undefined,
+      );
+      if (res?.pendingApproval) {
+        useUIStore.getState().showToast(res.message ?? "Demande envoyée à l'administrateur.", "success");
+      } else {
+        useUIStore.getState().showToast("Statut mis à jour avec succès.", "success");
+      }
       setIsChangeStatusModalOpen(false);
       setStatusFormData({ status: 'abandonne', motif: '' });
     } catch (err) {
@@ -328,7 +369,7 @@ export default function StudentDetailsPage() {
             <button
               onClick={() => prevStudentId && router.push(`/students/${prevStudentId}`)}
               disabled={!prevStudentId}
-              className="w-10 h-10 rounded-full bg-background border border-border flex items-center justify-center text-foreground hover:shadow-md hover:border-primary/50 disabled:opacity-50 disabled:pointer-events-none transition-all duration-300 group-hover:-translate-x-1"
+              className="w-10 h-10 rounded-full bg-background border border-border flex items-center justify-center text-foreground hover:shadow-md hover:border-primary hover:text-primary disabled:opacity-50 disabled:pointer-events-none transition-all duration-300 group-hover:-translate-x-1"
             >
               <ArrowLeft className="w-5 h-5" />
             </button>
@@ -345,7 +386,7 @@ export default function StudentDetailsPage() {
             <button
               onClick={() => nextStudentId && router.push(`/students/${nextStudentId}`)}
               disabled={!nextStudentId}
-              className="w-10 h-10 rounded-full bg-background border border-border flex items-center justify-center text-foreground hover:shadow-md hover:border-primary/50 disabled:opacity-50 disabled:pointer-events-none transition-all duration-300 group-hover:translate-x-1"
+              className="w-10 h-10 rounded-full bg-background border border-border flex items-center justify-center text-foreground hover:shadow-md hover:border-primary hover:text-primary disabled:opacity-50 disabled:pointer-events-none transition-all duration-300 group-hover:translate-x-1"
             >
               <ArrowRight className="w-5 h-5" />
             </button>
@@ -365,7 +406,7 @@ export default function StudentDetailsPage() {
           {/* Profile Card */}
           <div className="bg-card border border-border rounded-xl shadow-sm p-6">
             <div className="flex items-center gap-4 mb-8">
-              <div className="w-16 h-16 rounded-full bg-foreground text-background flex items-center justify-center text-xl font-bold flex-shrink-0">
+              <div className="w-16 h-16 rounded-full bg-primary text-primary-foreground flex items-center justify-center text-xl font-bold flex-shrink-0">
                 {initials}
               </div>
               <div>
@@ -392,8 +433,14 @@ export default function StudentDetailsPage() {
                 <span className="font-medium text-foreground">{classData?.name || '-'}</span>
               </div>
               <div className="flex justify-between items-center py-2 border-b border-border/50">
+                <span className="text-muted-foreground">Date d&apos;inscription</span>
+                <span className="font-medium text-foreground tabular-nums">
+                  {student.enrollmentDate ? new Date(student.enrollmentDate).toLocaleDateString('fr-FR', { day: '2-digit', month: '2-digit', year: 'numeric' }) : '-'}
+                </span>
+              </div>
+              <div className="flex justify-between items-center py-2 border-b border-border/50">
                 <span className="text-muted-foreground">Statut courant</span>
-                <span className="font-medium text-foreground capitalize">{formatStatus(student.currentStatus)}</span>
+                <span className={`font-semibold ${getStatusColorClass(student.currentStatus)}`}>{formatStatus(student.currentStatus)}</span>
               </div>
               <div className="flex justify-between items-center py-2 border-b border-border/50 border-transparent">
                 <span className="text-muted-foreground">Niveau courant</span>
@@ -481,14 +528,20 @@ export default function StudentDetailsPage() {
               </div>
               <div>
                 <p className="text-xs text-muted-foreground uppercase tracking-wider mb-1">Statut paiement</p>
-                <p className="text-xl font-bold text-foreground capitalize">{student.paymentStatus ? formatStatus(student.paymentStatus) : '-'}</p>
+                <p className={`text-xl font-bold ${student.paymentStatus ? getStatusColorClass(student.paymentStatus) : 'text-foreground'}`}>{student.paymentStatus ? formatStatus(student.paymentStatus) : '-'}</p>
               </div>
             </div>
 
             <div className="mb-8">
               <div className="h-1.5 w-full bg-secondary rounded-full overflow-hidden">
                 <div
-                  className="h-full bg-foreground rounded-full"
+                  className={`h-full rounded-full ${
+                    student.paymentStatus === 'suspendu'
+                      ? 'bg-amber-500'
+                      : student.paymentStatus === 'abandonne'
+                        ? 'bg-rose-500'
+                        : 'bg-primary'
+                  }`}
                   style={{ width: `${progressPercentage}%` }}
                 ></div>
               </div>
@@ -500,7 +553,7 @@ export default function StudentDetailsPage() {
             ) : financeLevel === "status" ? (
               <div className="mb-6">
                 <p className="text-xs text-muted-foreground uppercase tracking-wider mb-1">Statut paiement</p>
-                <p className="text-xl font-bold text-foreground capitalize">{student.paymentStatus ? formatStatus(student.paymentStatus) : '-'}</p>
+                <p className={`text-xl font-bold ${student.paymentStatus ? getStatusColorClass(student.paymentStatus) : 'text-foreground'}`}>{student.paymentStatus ? formatStatus(student.paymentStatus) : '-'}</p>
               </div>
             ) : null}
 
@@ -521,7 +574,7 @@ export default function StudentDetailsPage() {
                     paymentValidation.reset();
                     setIsPaymentModalOpen(true);
                   }}
-                  className="bg-foreground text-background px-4 py-2 rounded-lg text-sm font-medium hover:bg-foreground/90 transition-colors"
+                  className="bg-primary text-primary-foreground px-4 py-2 rounded-lg text-sm font-medium hover:opacity-90 transition-opacity"
                 >
                   Enregistrer un paiement
                 </button>
@@ -600,15 +653,17 @@ export default function StudentDetailsPage() {
                           <td className="px-4 py-4 text-foreground">{formatCurrency(inst.plannedAmount)}</td>
                           <td className="px-4 py-4 text-foreground">{formatCurrency(received)}</td>
                           <td className="px-4 py-4">
-                            <Badge variant="outline" className={
+                            <span className={`text-xs font-semibold whitespace-nowrap ${
                               isPaid
-                                ? 'border-foreground/20 text-foreground bg-background font-medium'
-                                : inst.status === 'en_retard'
-                                ? 'border-rose-500/30 text-rose-600 bg-rose-500/10 font-medium'
-                                : 'border-border text-muted-foreground font-medium'
-                            }>
-                              {isPaid ? 'Soldé' : inst.status === 'en_retard' ? 'En retard' : 'À venir'}
-                            </Badge>
+                                ? 'text-emerald-600 dark:text-emerald-400'
+                                : inst.status === 'en_retard' || inst.status === 'abandonne'
+                                ? 'text-rose-600 dark:text-rose-400'
+                                : inst.status === 'suspendu'
+                                ? 'text-amber-600 dark:text-amber-400'
+                                : 'text-muted-foreground'
+                            }`}>
+                              {isPaid ? 'Soldé' : inst.status === 'en_retard' ? 'En retard' : inst.status === 'suspendu' ? 'Suspendu' : inst.status === 'abandonne' ? 'Abandonné' : 'À venir'}
+                            </span>
                           </td>
                         </tr>
                       );
@@ -663,7 +718,7 @@ export default function StudentDetailsPage() {
                               setSelectedPayment(p);
                               setIsReceiptModalOpen(true);
                             }}
-                            className="text-sm font-medium text-primary hover:underline hover:text-primary/80 transition-colors"
+                            className="text-sm font-medium text-primary hover:underline hover:opacity-80 transition-opacity"
                           >
                             Reçu
                           </button>
@@ -742,9 +797,9 @@ export default function StudentDetailsPage() {
           </div>
           <div className="flex justify-end gap-2 pt-4">
             <button type="button" disabled={isSubmitting} onClick={() => setIsPaymentModalOpen(false)} className="px-4 py-2 border rounded-md">Annuler</button>
-            <button type="submit" disabled={isSubmitting} className="px-4 py-2 bg-primary text-primary-foreground rounded-md disabled:opacity-50">
-              {isSubmitting ? "Enregistrement..." : "Enregistrer"}
-            </button>
+            <LoadingButton type="submit" loading={isSubmitting} loadingText="Enregistrement..." className="px-4 py-2 bg-primary text-primary-foreground rounded-md hover:opacity-90">
+              Enregistrer
+            </LoadingButton>
           </div>
         </form>
       </Modal>
@@ -857,9 +912,9 @@ export default function StudentDetailsPage() {
           </div>
           <div className="flex justify-end gap-2 pt-4">
             <button type="button" disabled={isSubmitting} onClick={() => setIsEditStudentModalOpen(false)} className="px-4 py-2 border rounded-md">Annuler</button>
-            <button type="submit" disabled={isSubmitting} className="px-4 py-2 bg-primary text-primary-foreground rounded-md disabled:opacity-50">
-              {isSubmitting ? "Sauvegarde..." : "Sauvegarder"}
-            </button>
+            <LoadingButton type="submit" loading={isSubmitting} loadingText="Sauvegarde..." className="px-4 py-2 bg-primary text-primary-foreground rounded-md hover:opacity-90">
+              Sauvegarder
+            </LoadingButton>
           </div>
         </form>
       </Modal>
@@ -882,9 +937,9 @@ export default function StudentDetailsPage() {
           </div>
           <div className="flex justify-end gap-2 pt-4">
             <button type="button" disabled={isSubmitting} onClick={() => setIsNextLevelModalOpen(false)} className="px-4 py-2 border rounded-md">Annuler</button>
-            <button type="submit" disabled={isSubmitting} className="px-4 py-2 bg-primary text-primary-foreground rounded-md disabled:opacity-50">
-              {isSubmitting ? "Confirmation..." : "Confirmer"}
-            </button>
+            <LoadingButton type="submit" loading={isSubmitting} loadingText="Confirmation..." className="px-4 py-2 bg-primary text-primary-foreground rounded-md hover:opacity-90">
+              Confirmer
+            </LoadingButton>
           </div>
         </form>
       </Modal>
@@ -898,27 +953,32 @@ export default function StudentDetailsPage() {
               onChange={val => setStatusFormData({...statusFormData, status: val as StudentStatus})}
               options={[
                 { label: 'En cours', value: 'en_cours' },
+                { label: 'Terminé', value: 'formation_terminee' },
                 { label: 'Suspendu', value: 'suspendu' },
-                { label: 'Abandonné', value: 'abandonne' },
-                { label: 'Formation terminée', value: 'formation_terminee' }
+                { label: 'Abandonné', value: 'abandonne' }
               ]}
             />
           </div>
           <div className="space-y-2">
-            <label className="text-sm font-medium">Motif / Commentaire (optionnel)</label>
+            <label className="text-sm font-medium">
+              {!isAdmin && (statusFormData.status === 'abandonne' || statusFormData.status === 'suspendu')
+                ? <>Motif <span className="text-rose-600">*</span> (validation administrateur requise)</>
+                : "Motif / Commentaire (optionnel)"}
+            </label>
             <input
               type="text"
               value={statusFormData.motif}
               onChange={e => setStatusFormData({...statusFormData, motif: e.target.value})}
+              required={!isAdmin && (statusFormData.status === 'abandonne' || statusFormData.status === 'suspendu')}
               placeholder="Ex: Raisons de santé, diplôme obtenu..."
               className="w-full bg-background border border-border rounded-md px-3 py-2 text-sm"
             />
           </div>
           <div className="flex justify-end gap-2 pt-4">
             <button type="button" disabled={isSubmitting} onClick={() => setIsChangeStatusModalOpen(false)} className="px-4 py-2 border rounded-md">Annuler</button>
-            <button type="submit" disabled={isSubmitting} className="px-4 py-2 bg-primary text-primary-foreground rounded-md disabled:opacity-50">
-              {isSubmitting ? "Confirmation..." : "Confirmer"}
-            </button>
+            <LoadingButton type="submit" loading={isSubmitting} loadingText="Confirmation..." className="px-4 py-2 bg-primary text-primary-foreground rounded-md hover:opacity-90">
+              Confirmer
+            </LoadingButton>
           </div>
         </form>
       </Modal>
@@ -937,7 +997,7 @@ export default function StudentDetailsPage() {
           <div className="w-full pt-4">
             <button
               onClick={() => setIsNoPaymentWarningOpen(false)}
-              className="w-full px-4 py-2 bg-foreground text-background rounded-md text-sm font-medium hover:bg-foreground/90 transition-colors"
+              className="w-full px-4 py-2 bg-primary text-primary-foreground rounded-md text-sm font-medium hover:opacity-90 transition-opacity"
             >
               Compris
             </button>

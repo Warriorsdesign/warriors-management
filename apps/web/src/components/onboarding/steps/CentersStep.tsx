@@ -7,6 +7,7 @@ import { ApiClientError, revalidateResource } from "@/lib/api/client";
 import { useUIStore } from "@/lib/store/useUIStore";
 import type { OnboardingStateDTO } from "@/lib/api/types";
 import { useLiveValidation, validateRequired } from "@/lib/validation/liveField";
+import { LoadingButton } from "@/components/ui/loading-button";
 import { CreatedList, Field, QuotaNote, StepHeader, inputClass, primaryButtonClass } from "../shared";
 
 const OPTIONAL_FIELDS = ["address"] as const;
@@ -88,9 +89,9 @@ export function CentersStep({ limits }: { limits: OnboardingStateDTO["limits"] }
           </Field>
           <QuotaNote used={centers.length} max={max} noun="centres" />
           <div className="flex justify-end">
-            <button type="submit" disabled={isSubmitting || reached} className={primaryButtonClass}>
-              <Plus className="w-4 h-4" /> {isSubmitting ? "Enregistrement..." : "Ajouter le centre"}
-            </button>
+            <LoadingButton type="submit" loading={isSubmitting} loadingText="Enregistrement..." disabled={reached} icon={<Plus className="w-4 h-4" />} className={primaryButtonClass}>
+              Ajouter le centre
+            </LoadingButton>
           </div>
         </form>
         <CreatedList

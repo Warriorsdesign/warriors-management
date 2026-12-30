@@ -1,6 +1,6 @@
 import useSWR from 'swr';
 import { apiFetch, revalidateResource, toQueryString } from '@/lib/api/client';
-import type { FormationDTO, CreateFormationInput, UpdateFormationInput } from '@/lib/api/types';
+import type { FormationDTO, CreateFormationInput, UpdateFormationInput, MutationApprovalResult } from '@/lib/api/types';
 
 const KEY = '/api/formations';
 
@@ -17,14 +17,22 @@ export async function createFormation(input: CreateFormationInput) {
 }
 
 export async function updateFormation(id: string, input: UpdateFormationInput) {
-  const formation = await apiFetch<FormationDTO>(`${KEY}/${id}`, { method: 'PATCH', body: JSON.stringify(input) });
+  const formation = await apiFetch<FormationDTO & MutationApprovalResult>(`${KEY}/${id}`, { method: 'PATCH', body: JSON.stringify(input) });
   await revalidateResource(KEY);
+  await revalidateResource('/api/notifications');
+  await revalidateResource('/api/approvals');
   return formation;
 }
 
-export async function deleteFormation(id: string) {
-  const result = await apiFetch<{ success: true }>(`${KEY}/${id}`, { method: 'DELETE' });
+export async function deleteFormation(id: string, reason?: string) {
+  const result = await apiFetch<MutationApprovalResult>(`${KEY}/${id}`, {
+    method: 'DELETE',
+    body: JSON.stringify({ reason }),
+  });
   await revalidateResource(KEY);
+  await revalidateResource('/api/notifications');
+  await revalidateResource('/api/approvals');
+  await revalidateResource('/api/archives');
   return result;
 }
 

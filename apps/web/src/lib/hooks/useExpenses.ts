@@ -1,6 +1,6 @@
 import useSWR from 'swr';
 import { apiFetch, revalidateResource, toQueryString } from '@/lib/api/client';
-import type { ExpenseDTO, CreateExpenseInput, UpdateExpenseInput, Paginated } from '@/lib/api/types';
+import type { ExpenseDTO, CreateExpenseInput, UpdateExpenseInput, MutationApprovalResult, Paginated } from '@/lib/api/types';
 import type { ExpenseCategory } from '@/lib/types/enums';
 
 const KEY = '/api/expenses';
@@ -28,13 +28,21 @@ export async function createExpense(input: CreateExpenseInput) {
 }
 
 export async function updateExpense(id: string, input: UpdateExpenseInput) {
-  const expense = await apiFetch<ExpenseDTO>(`${KEY}/${id}`, { method: 'PATCH', body: JSON.stringify(input) });
+  const expense = await apiFetch<ExpenseDTO & MutationApprovalResult>(`${KEY}/${id}`, { method: 'PATCH', body: JSON.stringify(input) });
   await revalidateResource(KEY);
+  await revalidateResource('/api/notifications');
+  await revalidateResource('/api/approvals');
   return expense;
 }
 
-export async function deleteExpense(id: string) {
-  const result = await apiFetch<{ success: true }>(`${KEY}/${id}`, { method: 'DELETE' });
+export async function deleteExpense(id: string, reason?: string) {
+  const result = await apiFetch<MutationApprovalResult>(`${KEY}/${id}`, {
+    method: 'DELETE',
+    body: JSON.stringify({ reason }),
+  });
   await revalidateResource(KEY);
+  await revalidateResource('/api/notifications');
+  await revalidateResource('/api/approvals');
+  await revalidateResource('/api/archives');
   return result;
 }

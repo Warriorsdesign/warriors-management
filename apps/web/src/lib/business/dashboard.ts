@@ -1,4 +1,4 @@
-import { and, desc, eq, inArray } from 'drizzle-orm';
+import { and, desc, eq, inArray, isNull } from 'drizzle-orm';
 import type { TenantClient } from '@/lib/db-types';
 import {
   classGroups,
@@ -48,17 +48,27 @@ export async function getDashboardStats(
 
   const [payments, expenses, students, schedules, formations] = await Promise.all([
     includeFinance
-      ? tx.select({ payment: paymentsTable }).from(paymentsTable)
-          .innerJoin(studentsTable, eq(studentsTable.id, paymentsTable.studentId))
-          .innerJoin(classGroups, eq(classGroups.id, studentsTable.classId))
-          .where(and(eq(paymentsTable.organizationId, orgId), ...classFilters))
-          .orderBy(desc(paymentsTable.date)).then((rows) => rows.map((row) => row.payment))
+      ? tx.select({
+        payment: paymentsTable,
+        studentFirstName: studentsTable.firstName,
+        studentLastName: studentsTable.lastName,
+        studentArchivedAt: studentsTable.archivedAt,
+      }).from(paymentsTable)
+        .innerJoin(studentsTable, eq(studentsTable.id, paymentsTable.studentId))
+        .innerJoin(classGroups, eq(classGroups.id, studentsTable.classId))
+        .where(and(eq(paymentsTable.organizationId, orgId), isNull(paymentsTable.archivedAt), ...classFilters))
+        .orderBy(desc(paymentsTable.date)).then((rows) => rows.map((row) => ({
+          ...row.payment,
+          studentName: `${row.studentFirstName} ${row.studentLastName}`,
+          studentArchived: Boolean(row.studentArchivedAt),
+        })))
       : Promise.resolve([]),
     includeFinance
       ? tx.select().from(expensesTable).where(and(
-          eq(expensesTable.organizationId, orgId),
-          ...(centerIds.length ? [inArray(expensesTable.centerId, centerIds)] : []),
-        ))
+        eq(expensesTable.organizationId, orgId),
+        isNull(expensesTable.archivedAt),
+        ...(centerIds.length ? [inArray(expensesTable.centerId, centerIds)] : []),
+      ))
       : Promise.resolve([]),
     tx.select({
       student: studentsTable,
@@ -67,24 +77,24 @@ export async function getDashboardStats(
     }).from(studentsTable)
       .innerJoin(classGroups, eq(classGroups.id, studentsTable.classId))
       .leftJoin(formationsTable, eq(formationsTable.id, classGroups.formationId))
-      .where(and(eq(studentsTable.organizationId, orgId), ...classFilters))
+      .where(and(eq(studentsTable.organizationId, orgId), isNull(studentsTable.archivedAt), ...classFilters))
       .then((rows) => rows.map((row) => ({
         ...row.student,
         classGroup: { formationId: row.formationId, formation: row.formationName ? { name: row.formationName } : null },
       }))),
     includeFinance
-      ? tx.select({ schedule: paymentSchedules }).from(paymentSchedules)
-          .innerJoin(studentsTable, eq(studentsTable.id, paymentSchedules.studentId))
-          .innerJoin(classGroups, eq(classGroups.id, studentsTable.classId))
-          .where(and(eq(paymentSchedules.organizationId, orgId), ...classFilters))
-          .then((rows) => rows.map((row) => withLiveStatus(row.schedule)))
+      ? tx.select({ schedule: paymentSchedules, studentStatus: studentsTable.currentStatus }).from(paymentSchedules)
+        .innerJoin(studentsTable, eq(studentsTable.id, paymentSchedules.studentId))
+        .innerJoin(classGroups, eq(classGroups.id, studentsTable.classId))
+        .where(and(eq(paymentSchedules.organizationId, orgId), isNull(studentsTable.archivedAt), ...classFilters))
+        .then((rows) => rows.map((row) => withLiveStatus(row.schedule, now, row.studentStatus)))
       : Promise.resolve([]),
     formationScope?.length
       ? tx.selectDistinct({ id: formationsTable.id, name: formationsTable.name }).from(formationsTable)
-          .innerJoin(formationCenters, eq(formationCenters.formationId, formationsTable.id))
-          .where(and(eq(formationsTable.organizationId, orgId), inArray(formationCenters.centerId, formationScope)))
+        .innerJoin(formationCenters, eq(formationCenters.formationId, formationsTable.id))
+        .where(and(eq(formationsTable.organizationId, orgId), isNull(formationsTable.archivedAt), inArray(formationCenters.centerId, formationScope)))
       : tx.select({ id: formationsTable.id, name: formationsTable.name }).from(formationsTable)
-          .where(eq(formationsTable.organizationId, orgId)),
+        .where(and(eq(formationsTable.organizationId, orgId), isNull(formationsTable.archivedAt))),
   ]);
 
   const studentById = new Map(students.map((s) => [s.id, s]));
@@ -227,12 +237,11 @@ export async function getDashboardStats(
   // --- Dernières transactions (paiements + dépenses fusionnés) ---
   const recentTransactions = [
     ...payments.map((p) => {
-      const student = studentById.get(p.studentId);
       return {
         id: p.id,
         type: 'payment' as const,
-        label: student ? `${student.firstName} ${student.lastName}` : 'Étudiant',
-        subtitle: `Paiement · ${new Date(p.date).toLocaleDateString('fr-FR', { day: '2-digit', month: 'short' })}`,
+        label: p.studentName || 'Étudiant',
+        subtitle: `Paiement${p.studentArchived ? ' (étudiant archivé)' : ''} · ${new Date(p.date).toLocaleDateString('fr-FR', { day: '2-digit', month: 'short' })}`,
         date: p.date,
         amount: p.amount,
       };

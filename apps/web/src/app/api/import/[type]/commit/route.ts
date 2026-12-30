@@ -7,6 +7,7 @@ import { users } from '@/lib/db/schema';
 import { and, eq, sql } from 'drizzle-orm';
 import { getImportDefinition } from '@/lib/import/registry';
 import { analyzeFile, assertImportPermission, readUploadedFile } from '@/lib/import/engine';
+import { isAdminRoles, notifyAdmins } from '@/lib/business/approvals';
 
 export const runtime = 'nodejs';
 export const maxDuration = 60;
@@ -57,6 +58,16 @@ export const POST = withApiRoute<{ type: string }>(async (req, { tx, orgId, user
     resourceId: orgId,
     details: { type: definition.type, imported, skipped: analysis.totalRows - imported, fileHash: analysis.fileHash },
   });
+
+  if (!isAdminRoles(roles)) {
+    await notifyAdmins(tx, orgId, {
+      actorId: userId,
+      kind: 'info_alert',
+      title: `Import Excel (${definition.label})`,
+      message: `${actor.firstName} ${actor.lastName} a importé ${imported} ligne(s) (${definition.label.toLowerCase()}).`,
+      href: '/validations',
+    });
+  }
 
   return NextResponse.json({ imported, skipped: analysis.totalRows - imported }, { status: 201 });
 }, { transactionTimeout: 55000 });

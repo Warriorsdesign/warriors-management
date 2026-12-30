@@ -3,6 +3,7 @@
 import React, { useMemo, useState } from "react";
 import { Plus, Edit2, Trash2 } from "lucide-react";
 import { Modal } from "@/components/ui/modal";
+import { LoadingButton } from "@/components/ui/loading-button";
 import { TableSkeleton } from "@/components/ui/skeleton";
 import { useCenters, createCenter, updateCenter, deleteCenter } from "@/lib/hooks/useCenters";
 import { useCan } from "@/lib/hooks/useSession";
@@ -30,6 +31,7 @@ export default function CentersPage() {
     status: "actif",
   });
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [isDeleting, setIsDeleting] = useState(false);
 
   const formRules = useMemo(
     () => ({
@@ -68,13 +70,16 @@ export default function CentersPage() {
   };
 
   const handleDelete = async () => {
-    if (!editingCenter) return;
+    if (!editingCenter || isDeleting) return;
+    setIsDeleting(true);
     try {
       await deleteCenter(editingCenter.id);
       setIsDeleteModalOpen(false);
       useUIStore.getState().showToast("Le centre a été supprimé avec succès.", "success");
     } catch (err) {
       useUIStore.getState().showToast(err instanceof ApiClientError ? err.message : "Une erreur est survenue.", "error");
+    } finally {
+      setIsDeleting(false);
     }
   };
 
@@ -246,20 +251,21 @@ export default function CentersPage() {
             >
               Annuler
             </button>
-            <button
+            <LoadingButton
               type="submit"
-              disabled={isSubmitting}
-              className="px-4 py-2 bg-primary text-primary-foreground text-sm font-medium rounded-md hover:bg-primary/90 transition-colors shadow-sm disabled:opacity-50"
+              loading={isSubmitting}
+              loadingText="Enregistrement..."
+              className="px-4 py-2 bg-primary text-primary-foreground text-sm font-medium rounded-md hover:opacity-90 shadow-sm"
             >
-              {isSubmitting ? "Enregistrement..." : (editingCenter ? "Enregistrer" : "Créer le centre")}
-            </button>
+              {editingCenter ? "Enregistrer" : "Créer le centre"}
+            </LoadingButton>
           </div>
         </form>
       </Modal>
 
       <Modal
         isOpen={isDeleteModalOpen}
-        onClose={() => setIsDeleteModalOpen(false)}
+        onClose={() => !isDeleting && setIsDeleteModalOpen(false)}
         title="Confirmer la suppression"
       >
         <div className="p-4 space-y-4">
@@ -275,17 +281,22 @@ export default function CentersPage() {
 
           <div className="flex justify-center gap-3 pt-4">
             <button
+              type="button"
+              disabled={isDeleting}
               onClick={() => setIsDeleteModalOpen(false)}
-              className="px-5 py-2.5 rounded-md text-sm font-medium border border-border hover:bg-secondary transition-colors"
+              className="px-5 py-2.5 rounded-md text-sm font-medium border border-border hover:bg-secondary transition-colors disabled:opacity-50"
             >
               Annuler
             </button>
-            <button
+            <LoadingButton
+              type="button"
               onClick={handleDelete}
-              className="px-5 py-2.5 rounded-md text-sm font-medium bg-red-600 text-white hover:bg-red-700 shadow-sm transition-colors"
+              loading={isDeleting}
+              loadingText="Suppression..."
+              className="px-5 py-2.5 rounded-md text-sm font-medium bg-red-600 text-white hover:bg-red-700 shadow-sm"
             >
               Oui, supprimer
-            </button>
+            </LoadingButton>
           </div>
         </div>
       </Modal>

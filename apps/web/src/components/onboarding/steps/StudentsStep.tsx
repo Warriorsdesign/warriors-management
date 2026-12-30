@@ -13,6 +13,7 @@ import type { Gender, IntervalType, PaymentMethod } from "@/lib/types/enums";
 import { Select } from "@/components/ui/select";
 import { DatePicker } from "@/components/ui/date-picker";
 import { ImportWizard } from "@/components/import/ImportWizard";
+import { LoadingButton } from "@/components/ui/loading-button";
 import { PrerequisiteNotice } from "@/components/ui/prerequisite-notice";
 import { resolvePrerequisite, type OnboardingPrereqStep } from "@/lib/business/prerequisites";
 import { cn } from "@/lib/utils";
@@ -267,9 +268,9 @@ export function StudentsStep({
                 </Field>
               </div>
               <div className="flex justify-end">
-                <button type="submit" disabled={isSubmitting || classes.length === 0} className={primaryButtonClass}>
-                  <Plus className="w-4 h-4" /> {isSubmitting ? "Enregistrement..." : "Inscrire l'étudiant"}
-                </button>
+                <LoadingButton type="submit" loading={isSubmitting} loadingText="Enregistrement..." disabled={classes.length === 0} icon={<Plus className="w-4 h-4" />} className={primaryButtonClass}>
+                  Inscrire l&apos;étudiant
+                </LoadingButton>
               </div>
             </form>
           )}

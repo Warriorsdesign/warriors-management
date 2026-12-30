@@ -9,7 +9,7 @@ import { assertPaymentFits, rebuildScheduleForStudent } from '@/lib/business/pay
 import { generateReceiptNumber } from '@/lib/business/receiptNumber';
 import { parseCenterIds } from '@/lib/api/centerFilter';
 import { payments, students, classGroups, users } from '@/lib/db/schema';
-import { and, eq, ilike, or, inArray, desc, count } from 'drizzle-orm';
+import { and, eq, ilike, or, inArray, isNull, desc, count } from 'drizzle-orm';
 
 export const GET = withApiRoute(async (_req, { tx, orgId, scope, searchParams }) => {
   const studentId = searchParams.get('studentId') ?? undefined;
@@ -18,7 +18,7 @@ export const GET = withApiRoute(async (_req, { tx, orgId, scope, searchParams })
   const page = Math.max(1, parseInt(searchParams.get('page') ?? '1', 10) || 1);
   const pageSize = Math.min(100, Math.max(1, parseInt(searchParams.get('pageSize') ?? '10', 10) || 10));
 
-  const filters = [eq(payments.organizationId, orgId)];
+  const filters = [eq(payments.organizationId, orgId), isNull(payments.archivedAt)];
   if (studentId) filters.push(eq(payments.studentId, studentId));
   if (search) filters.push(or(ilike(students.firstName, `%${search}%`), ilike(students.lastName, `%${search}%`), ilike(students.matricule, `%${search}%`), ilike(payments.receiptNumber, `%${search}%`))!);
   if (centerIds.length) filters.push(inArray(classGroups.centerId, centerIds));
@@ -26,7 +26,7 @@ export const GET = withApiRoute(async (_req, { tx, orgId, scope, searchParams })
 
 
   const [totalRow] = await tx.select({ value: count() }).from(payments).innerJoin(students, eq(students.id, payments.studentId)).leftJoin(classGroups, eq(classGroups.id, students.classId)).where(where);
-  const rows = await tx.select({ payment: payments, student: { firstName: students.firstName, lastName: students.lastName, matricule: students.matricule }, recordedBy: { firstName: users.firstName, lastName: users.lastName } })
+  const rows = await tx.select({ payment: payments, student: { firstName: students.firstName, lastName: students.lastName, matricule: students.matricule, archivedAt: students.archivedAt }, recordedBy: { firstName: users.firstName, lastName: users.lastName } })
     .from(payments).innerJoin(students, eq(students.id, payments.studentId)).leftJoin(classGroups, eq(classGroups.id, students.classId)).leftJoin(users, eq(users.id, payments.recordedById))
     .where(where).orderBy(desc(payments.date)).limit(pageSize).offset((page - 1) * pageSize);
   const total = Number(totalRow?.value ?? 0);
@@ -38,7 +38,7 @@ export const GET = withApiRoute(async (_req, { tx, orgId, scope, searchParams })
 export const POST = withApiRoute(async (req, { tx, orgId, userId, scope }) => {
   const body = createPaymentSchema.parse(await req.json());
 
-  const [studentRow] = await tx.select().from(students).where(and(eq(students.id, body.studentId), eq(students.organizationId, orgId))).limit(1);
+  const [studentRow] = await tx.select().from(students).where(and(eq(students.id, body.studentId), eq(students.organizationId, orgId), isNull(students.archivedAt))).limit(1);
   const student = await findOrgScopedOrThrow(async () => studentRow, 'Student not found');
 
   if (!student) throw new ApiError(400, 'Étudiant introuvable.', 'STUDENT_NOT_FOUND');
@@ -52,15 +52,15 @@ export const POST = withApiRoute(async (req, { tx, orgId, userId, scope }) => {
   const receiptNumber = await generateReceiptNumber(tx, orgId, paymentDate);
 
   const [payment] = await tx.insert(payments).values({
-      studentId: student.id,
-      organizationId: orgId,
-      amount: body.amount,
-      date: paymentDate,
-      method: body.method,
-      motif: body.motif,
-      reference: body.reference,
-      receiptNumber,
-      recordedById: userId,
+    studentId: student.id,
+    organizationId: orgId,
+    amount: body.amount,
+    date: paymentDate,
+    method: body.method,
+    motif: body.motif,
+    reference: body.reference,
+    receiptNumber,
+    recordedById: userId,
   }).returning();
 
   const schedule = await rebuildScheduleForStudent(tx, student.id, orgId);

@@ -6,7 +6,7 @@ import { createExpenseSchema } from '@/lib/validation/expenses';
 import { parseCenterIds } from '@/lib/api/centerFilter';
 import { ApiError } from '@/lib/api/errors';
 import { expenses, centers, users } from '@/lib/db/schema';
-import { and, eq, inArray, gte, lte, ilike, desc, count } from 'drizzle-orm';
+import { and, eq, inArray, isNull, gte, lte, ilike, desc, count } from 'drizzle-orm';
 
 export const GET = withApiRoute(async (_req, { tx, orgId, scope, searchParams }) => {
   const category = searchParams.get('category') ?? undefined;
@@ -17,7 +17,7 @@ export const GET = withApiRoute(async (_req, { tx, orgId, scope, searchParams })
   const page = Math.max(1, parseInt(searchParams.get('page') ?? '1', 10) || 1);
   const pageSize = Math.min(100, Math.max(1, parseInt(searchParams.get('pageSize') ?? '10', 10) || 10));
 
-  const filters = [eq(expenses.organizationId, orgId)];
+  const filters = [eq(expenses.organizationId, orgId), isNull(expenses.archivedAt)];
   if (category) filters.push(eq(expenses.category, category));
   if (search) filters.push(ilike(expenses.title, `%${search}%`));
   if (centerIds.length) filters.push(inArray(expenses.centerId, centerIds));

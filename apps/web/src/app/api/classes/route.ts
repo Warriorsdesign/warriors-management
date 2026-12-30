@@ -6,22 +6,50 @@ import { createClassSchema } from '@/lib/validation/classes';
 import { computeClassStatus, getActiveStudentsForClass } from '@/lib/business/classStatus';
 import { parseCenterIds } from '@/lib/api/centerFilter';
 import { ApiError } from '@/lib/api/errors';
-import { classGroups, formations, formationCenters, centers } from '@/lib/db/schema';
-import { and, eq, asc, inArray, count } from 'drizzle-orm';
+import { classGroups, formations, formationCenters, centers, students } from '@/lib/db/schema';
+import { and, eq, asc, inArray, isNull, count } from 'drizzle-orm';
+
+// Seuls les étudiants effectivement en cours sont comptés sur la carte dossier de classe.
+const EN_COURS_STATUSES = ['en_cours', 'nouvel_inscrit', 'reinscrit', 'niveau_terminee'];
 
 export const GET = withApiRoute(async (req, { tx, orgId, scope, searchParams }) => {
   const formationId = searchParams.get('formationId') ?? undefined;
   const centerIds = scope.effective(parseCenterIds(searchParams));
 
-  const filters = [eq(classGroups.organizationId, orgId)];
+  const filters = [eq(classGroups.organizationId, orgId), isNull(classGroups.archivedAt)];
   if (formationId) filters.push(eq(classGroups.formationId, formationId));
   if (centerIds.length) filters.push(inArray(classGroups.centerId, centerIds));
   const classes = await tx.select().from(classGroups).where(and(...filters)).orderBy(asc(classGroups.name));
 
+  const activeCountMap = new Map<string, number>();
+  if (classes.length > 0) {
+    const classIds = classes.map((c) => c.id);
+    const activeRows = await tx
+      .select({ classId: students.classId, value: count() })
+      .from(students)
+      .where(
+        and(
+          eq(students.organizationId, orgId),
+          isNull(students.archivedAt),
+          inArray(students.classId, classIds),
+          inArray(students.currentStatus, EN_COURS_STATUSES),
+        ),
+      )
+      .groupBy(students.classId);
+    for (const row of activeRows) {
+      activeCountMap.set(row.classId, Number(row.value ?? 0));
+    }
+  }
+
   const data = await Promise.all(
     classes.map(async (c) => {
       const enrolledCount = await getActiveStudentsForClass(tx, c.id);
-      return { ...c, enrolledCount, status: computeClassStatus(c.status, c.capacity, enrolledCount) };
+      return {
+        ...c,
+        enrolledCount,
+        activeStudentsCount: activeCountMap.get(c.id) ?? 0,
+        status: computeClassStatus(c.status, c.capacity, enrolledCount),
+      };
     })
   );
 
@@ -53,5 +81,5 @@ export const POST = withApiRoute(async (req, { tx, orgId, scope }) => {
       status: 'ouverte',
       organizationId: orgId,
   }).returning();
-  return NextResponse.json({ ...classGroup, enrolledCount: 0, status: 'ouverte' }, { status: 201 });
+  return NextResponse.json({ ...classGroup, enrolledCount: 0, activeStudentsCount: 0, status: 'ouverte' }, { status: 201 });
 }, { permission: { resource: 'classes', action: 'write' } });

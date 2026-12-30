@@ -124,6 +124,8 @@ export interface FormationDTO {
   sharedAcrossCenters?: boolean;
   /** Centres où la formation est proposée (limités au périmètre de l'utilisateur connecté). */
   centers: { id: string; name: string }[];
+  classesCount?: number;
+  activeStudentsCount?: number;
   organizationId: string;
   createdAt: string;
   updatedAt: string;
@@ -138,7 +140,7 @@ export interface CreateFormationInput {
   /** Au moins un centre. */
   centerIds: string[];
 }
-export type UpdateFormationInput = Partial<CreateFormationInput>;
+export type UpdateFormationInput = Partial<CreateFormationInput> & { reason?: string };
 
 // --- ClassGroup ---
 export interface ClassDTO {
@@ -149,6 +151,7 @@ export interface ClassDTO {
   capacity: number;
   status: ClassStatus;
   enrolledCount: number;
+  activeStudentsCount?: number;
   startDate: string | null;
   endDate: string | null;
   organizationId: string;
@@ -178,10 +181,12 @@ export interface Installment {
   amount: number; // montant restant dû (0 = soldée)
   status: InstallmentStatus;
 }
-/** remainingAmount absent pour un rôle qui ne voit que le statut de paiement. */
+/** remainingAmount/totalAmount/paidAmount absents pour un rôle qui ne voit que le statut de paiement. */
 export interface PaymentScheduleSummary {
   status: InstallmentStatus;
   remainingAmount?: number;
+  totalAmount?: number;
+  paidAmount?: number;
 }
 export interface PaymentScheduleDTO {
   id: string;
@@ -224,7 +229,33 @@ export interface StudentListItemDTO {
   organizationId: string;
   createdAt: string;
   updatedAt: string;
+  formationName?: string;
+  className?: string;
+  centerName?: string;
   schedule: PaymentScheduleSummary | null;
+}
+
+export type StudentSortOption = 'newest' | 'name_asc' | 'name_desc' | 'remaining_desc';
+
+export interface StudentStatusCounts {
+  all: number;
+  en_cours: number;
+  formation_terminee: number;
+  suspendu: number;
+  abandonne: number;
+}
+
+export interface StudentListMeta {
+  total: number;
+  page: number;
+  pageSize: number;
+  statusCounts: StudentStatusCounts;
+  lateCount?: number;
+}
+
+export interface StudentListResponse {
+  data: StudentListItemDTO[];
+  meta: StudentListMeta;
 }
 export interface StudentDetailDTO extends Omit<StudentListItemDTO, 'schedule'> {
   classGroup: ClassDTO & { formation: FormationDTO; center: CenterDTO };
@@ -279,7 +310,7 @@ export interface PaymentDTO {
   organizationId: string;
   createdAt: string;
   updatedAt: string;
-  student?: { firstName: string; lastName: string; matricule: string };
+  student?: { firstName: string; lastName: string; matricule: string; archivedAt?: string | null };
   recordedBy?: { firstName: string; lastName: string };
 }
 export interface CreatePaymentInput {
@@ -297,7 +328,7 @@ export interface RecordStudentPaymentInput {
   motif?: string;
   reference?: string;
 }
-export type UpdatePaymentInput = Partial<Omit<CreatePaymentInput, 'studentId'>>;
+export type UpdatePaymentInput = Partial<Omit<CreatePaymentInput, 'studentId'>> & { reason?: string };
 export interface PaymentMutationResult {
   payment: PaymentDTO;
   schedule: PaymentScheduleDTO;
@@ -327,7 +358,7 @@ export interface CreateExpenseInput {
   description?: string;
   centerId: string;
 }
-export type UpdateExpenseInput = Partial<CreateExpenseInput>;
+export type UpdateExpenseInput = Partial<CreateExpenseInput> & { reason?: string };
 
 // --- User ---
 export interface UserDTO {
@@ -339,6 +370,7 @@ export interface UserDTO {
   roles: string[]; // noms de rôles (système ou créés par l'organisation)
   status: UserStatus;
   avatarUrl: string | null;
+  emailVerifiedAt?: string | null;
   centers: { id: string; name: string }[];
 }
 export interface CreateUserInput {
@@ -437,4 +469,54 @@ export interface FinanceSeriesPointDTO {
 export interface DateRangeParams {
   from?: string;
   to?: string;
+}
+
+// --- Archivage & Validations ---
+export interface MutationApprovalResult {
+  success?: boolean;
+  archived?: boolean;
+  pendingApproval?: boolean;
+  approvalRequestId?: string;
+  message?: string;
+}
+
+export interface ApprovalRequestDTO {
+  id: string;
+  organizationId: string;
+  actionType: string;
+  resourceType: 'student' | 'payment' | 'expense' | 'class' | 'formation' | 'user';
+  resourceId: string;
+  resourceLabel: string;
+  payload: Record<string, unknown> | null;
+  snapshot: Record<string, unknown> | null;
+  reason: string;
+  status: 'pending' | 'approved' | 'rejected';
+  requestedById: string;
+  requestedByName: string;
+  reviewedById: string | null;
+  reviewedByName: string | null;
+  reviewedAt: string | null;
+  reviewNote: string | null;
+  createdAt: string;
+}
+
+export interface AdminNotificationDTO {
+  id: string;
+  kind: 'approval_needed' | 'approval_approved' | 'approval_rejected' | 'info_alert';
+  title: string;
+  message: string;
+  href: string | null;
+  approvalRequestId: string | null;
+  actorName: string | null;
+  readAt: string | null;
+  createdAt: string;
+}
+
+export interface ArchivedItemDTO {
+  id: string;
+  resourceType: 'student' | 'payment' | 'expense' | 'class' | 'formation' | 'user';
+  title: string;
+  subtitle: string;
+  archivedAt: string;
+  archivedByName: string | null;
 }

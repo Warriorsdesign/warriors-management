@@ -10,6 +10,7 @@ import { useUIStore } from "@/lib/store/useUIStore";
 import { Select } from "@/components/ui/select";
 import { DatePicker } from "@/components/ui/date-picker";
 import { Modal } from "@/components/ui/modal";
+import { LoadingButton } from "@/components/ui/loading-button";
 import { PrerequisiteNotice } from "@/components/ui/prerequisite-notice";
 import { ImportWizard } from "@/components/import/ImportWizard";
 import { resolvePrerequisite, type OnboardingPrereqStep } from "@/lib/business/prerequisites";
@@ -146,9 +147,9 @@ export function ClassesStep({ onGoToStep }: { onGoToStep?: (step: OnboardingPrer
             </Field>
           </div>
           <div className="flex justify-end">
-            <button type="submit" disabled={isSubmitting} className={primaryButtonClass}>
-              <Plus className="w-4 h-4" /> {isSubmitting ? "Enregistrement..." : "Ajouter la classe"}
-            </button>
+            <LoadingButton type="submit" loading={isSubmitting} loadingText="Enregistrement..." icon={<Plus className="w-4 h-4" />} className={primaryButtonClass}>
+              Ajouter la classe
+            </LoadingButton>
           </div>
         </form>
         )}

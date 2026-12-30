@@ -1,5 +1,5 @@
 import { ApiError } from '@/lib/api/errors';
-import { and, asc, count, eq, notInArray } from 'drizzle-orm';
+import { and, asc, count, eq, isNull, notInArray } from 'drizzle-orm';
 import type { TenantClient } from '@/lib/db-types';
 import { centers, classGroups, formationCenters } from '@/lib/db/schema';
 import type { CenterScope } from '@/lib/auth/centerScope';
@@ -32,7 +32,7 @@ export function regenerateLevels(existing: Level[] | null | undefined, levelCoun
  */
 export async function assertFormationDeletable(tx: TenantClient, formationId: string): Promise<void> {
   const [result] = await tx.select({ count: count() }).from(classGroups)
-    .where(eq(classGroups.formationId, formationId));
+    .where(and(eq(classGroups.formationId, formationId), isNull(classGroups.archivedAt)));
   if ((result?.count ?? 0) > 0) {
     throw new ApiError(
       409,
@@ -75,6 +75,7 @@ export async function assertCentersKeepClasses(tx: TenantClient, formationId: st
     .innerJoin(centers, eq(centers.id, classGroups.centerId))
     .where(and(
       eq(classGroups.formationId, formationId),
+      isNull(classGroups.archivedAt),
       ...(centerIds.length ? [notInArray(classGroups.centerId, centerIds)] : []),
     )).limit(1);
   if (orphan) {

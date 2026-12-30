@@ -1,4 +1,4 @@
-import { and, eq, gte, inArray, lte } from 'drizzle-orm';
+import { and, eq, gte, inArray, isNull, lte } from 'drizzle-orm';
 import type { TenantClient } from '@/lib/db-types';
 import { classGroups, expenses, formationCenters, formations, payments, students } from '@/lib/db/schema';
 
@@ -19,19 +19,20 @@ export async function getReportsSummary(tx: TenantClient, orgId: string, range: 
   const [studentRows, paymentRows, expenseRows] = await Promise.all([
     centerIds.length
       ? tx.select({ student: students }).from(students)
-          .innerJoin(classGroups, eq(classGroups.id, students.classId))
-          .where(and(eq(students.organizationId, orgId), inArray(classGroups.centerId, centerIds)))
-          .then((rows) => rows.map((row) => row.student))
-      : tx.select().from(students).where(eq(students.organizationId, orgId)),
+        .innerJoin(classGroups, eq(classGroups.id, students.classId))
+        .where(and(eq(students.organizationId, orgId), isNull(students.archivedAt), inArray(classGroups.centerId, centerIds)))
+        .then((rows) => rows.map((row) => row.student))
+      : tx.select().from(students).where(and(eq(students.organizationId, orgId), isNull(students.archivedAt))),
     centerIds.length
       ? tx.select({ payment: payments }).from(payments)
-          .innerJoin(students, eq(students.id, payments.studentId))
-          .innerJoin(classGroups, eq(classGroups.id, students.classId))
-          .where(and(eq(payments.organizationId, orgId), inArray(classGroups.centerId, centerIds)))
-          .then((rows) => rows.map((row) => row.payment))
-      : tx.select().from(payments).where(eq(payments.organizationId, orgId)),
+        .innerJoin(students, eq(students.id, payments.studentId))
+        .innerJoin(classGroups, eq(classGroups.id, students.classId))
+        .where(and(eq(payments.organizationId, orgId), isNull(payments.archivedAt), inArray(classGroups.centerId, centerIds)))
+        .then((rows) => rows.map((row) => row.payment))
+      : tx.select().from(payments).where(and(eq(payments.organizationId, orgId), isNull(payments.archivedAt))),
     tx.select().from(expenses).where(and(
       eq(expenses.organizationId, orgId),
+      isNull(expenses.archivedAt),
       ...(centerIds.length ? [inArray(expenses.centerId, centerIds)] : []),
     )),
   ]);
@@ -58,15 +59,16 @@ export async function getFormationReports(
 ) {
   const formationRows = formationScope?.length
     ? await tx.selectDistinct({ id: formations.id, name: formations.name }).from(formations)
-        .innerJoin(formationCenters, eq(formationCenters.formationId, formations.id))
-        .where(and(eq(formations.organizationId, orgId), inArray(formationCenters.centerId, formationScope)))
+      .innerJoin(formationCenters, eq(formationCenters.formationId, formations.id))
+      .where(and(eq(formations.organizationId, orgId), isNull(formations.archivedAt), inArray(formationCenters.centerId, formationScope)))
     : await tx.select({ id: formations.id, name: formations.name }).from(formations)
-        .where(eq(formations.organizationId, orgId));
+      .where(and(eq(formations.organizationId, orgId), isNull(formations.archivedAt)));
   const [studentRows, paymentRows] = await Promise.all([
     tx.select({ student: students, formationId: classGroups.formationId }).from(students)
       .innerJoin(classGroups, eq(classGroups.id, students.classId))
       .where(and(
         eq(students.organizationId, orgId),
+        isNull(students.archivedAt),
         ...(centerIds.length ? [inArray(classGroups.centerId, centerIds)] : []),
       )),
     tx.select({ payment: payments, formationId: classGroups.formationId }).from(payments)
@@ -74,16 +76,16 @@ export async function getFormationReports(
       .innerJoin(classGroups, eq(classGroups.id, students.classId))
       .where(and(
         eq(payments.organizationId, orgId),
+        isNull(payments.archivedAt),
         ...(centerIds.length ? [inArray(classGroups.centerId, centerIds)] : []),
       )),
   ]);
 
   return formationRows.map((formation) => {
     const enrolled = studentRows.filter((row) => row.formationId === formation.id).map((row) => row.student);
-    const studentIds = new Set(enrolled.map((student) => student.id));
     const dropoutCount = enrolled.filter((student) => student.currentStatus === 'abandonne').length;
     const revenueInRange = paymentRows
-      .filter((row) => row.formationId === formation.id && studentIds.has(row.payment.studentId) && inRange(row.payment.date, range))
+      .filter((row) => row.formationId === formation.id && inRange(row.payment.date, range))
       .reduce((sum, row) => sum + row.payment.amount, 0);
     return {
       formationId: formation.id,
@@ -111,17 +113,19 @@ export async function getFinanceSeries(tx: TenantClient, orgId: string, range: D
   const [paymentRows, expenseRows] = await Promise.all([
     centerIds.length
       ? tx.select({ payment: payments }).from(payments)
-          .innerJoin(students, eq(students.id, payments.studentId))
-          .innerJoin(classGroups, eq(classGroups.id, students.classId))
-          .where(and(
-            eq(payments.organizationId, orgId),
-            gte(payments.date, from),
-            lte(payments.date, to),
-            inArray(classGroups.centerId, centerIds),
-          )).then((rows) => rows.map((row) => row.payment))
-      : tx.select().from(payments).where(and(eq(payments.organizationId, orgId), gte(payments.date, from), lte(payments.date, to))),
+        .innerJoin(students, eq(students.id, payments.studentId))
+        .innerJoin(classGroups, eq(classGroups.id, students.classId))
+        .where(and(
+          eq(payments.organizationId, orgId),
+          isNull(payments.archivedAt),
+          gte(payments.date, from),
+          lte(payments.date, to),
+          inArray(classGroups.centerId, centerIds),
+        )).then((rows) => rows.map((row) => row.payment))
+      : tx.select().from(payments).where(and(eq(payments.organizationId, orgId), isNull(payments.archivedAt), gte(payments.date, from), lte(payments.date, to))),
     tx.select().from(expenses).where(and(
       eq(expenses.organizationId, orgId),
+      isNull(expenses.archivedAt),
       gte(expenses.date, from),
       lte(expenses.date, to),
       ...(centerIds.length ? [inArray(expenses.centerId, centerIds)] : []),

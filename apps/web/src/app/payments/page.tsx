@@ -1,9 +1,11 @@
 "use client";
 
 import React, { useMemo, useState } from "react";
-import { Plus, MoreHorizontal, Edit, Trash2, Search, X, ChevronLeft, ChevronRight } from "lucide-react";
+import { Plus, MoreHorizontal, Edit, Archive, Search, X, ChevronLeft, ChevronRight } from "lucide-react";
 import { cn, formatCurrency } from "@/lib/utils";
 import { Modal } from "@/components/ui/modal";
+import { ArchiveConfirmModal } from "@/components/ui/archive-confirm-modal";
+import { LoadingButton } from "@/components/ui/loading-button";
 import { PrerequisiteNotice } from "@/components/ui/prerequisite-notice";
 import { Select } from "@/components/ui/select";
 import { DatePicker } from "@/components/ui/date-picker";
@@ -15,7 +17,7 @@ import { useFormations } from "@/lib/hooks/useFormations";
 import { useClasses } from "@/lib/hooks/useClasses";
 import { useStudents } from "@/lib/hooks/useStudents";
 import { resolvePrerequisite } from "@/lib/business/prerequisites";
-import { useCan } from "@/lib/hooks/useSession";
+import { useCan, useSession } from "@/lib/hooks/useSession";
 import { useDebouncedValue } from "@/lib/hooks/useDebouncedValue";
 import { ApiClientError } from "@/lib/api/client";
 import { useUIStore } from "@/lib/store/useUIStore";
@@ -38,7 +40,12 @@ export default function PaymentsPage() {
   const [searchQuery, setSearchQuery] = useState("");
   const [page, setPage] = useState(1);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [isDeleting, setIsDeleting] = useState(false);
   const canWrite = useCan("payments", "write");
+  const { roles } = useSession();
+  const isAdmin = roles.includes("ADMIN");
+  const [editReason, setEditReason] = useState("");
+  const [editReasonError, setEditReasonError] = useState("");
 
   const debouncedSearch = useDebouncedValue(searchQuery);
   const selectedCenterIds = useUIStore((state) => state.selectedCenterIds);
@@ -106,6 +113,8 @@ export default function PaymentsPage() {
 
   const openEditModal = (p: PaymentDTO) => {
     setEditingPayment(p);
+    setEditReason("");
+    setEditReasonError("");
     setFormData({
       studentId: p.studentId,
       amount: p.amount.toString(),
@@ -120,16 +129,25 @@ export default function PaymentsPage() {
   const handleFormSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!validation.validateAll()) return;
+    if (editingPayment && !isAdmin && editReason.trim().length < 3) {
+      setEditReasonError("Veuillez indiquer un motif (au moins 3 caractères).");
+      return;
+    }
     setIsSubmitting(true);
     try {
       if (editingPayment) {
-        await updatePayment(editingPayment.id, {
+        const res = await updatePayment(editingPayment.id, {
           amount: parseInt(formData.amount, 10),
           method: formData.method,
           date: formData.date,
           reference: formData.reference || undefined,
+          ...(editReason.trim() ? { reason: editReason.trim() } : {}),
         });
-        useUIStore.getState().showToast("Paiement modifié avec succès.", "success");
+        if (res?.pendingApproval) {
+          useUIStore.getState().showToast(res.message ?? "Demande envoyée à l'administrateur.", "success");
+        } else {
+          useUIStore.getState().showToast("Paiement modifié avec succès.", "success");
+        }
       } else {
         await createPayment({
           studentId: formData.studentId,
@@ -148,15 +166,21 @@ export default function PaymentsPage() {
     }
   };
 
-  const handleDelete = async () => {
-    if (!paymentToDelete) return;
+  const handleDelete = async (reason: string) => {
+    if (!paymentToDelete || isDeleting) return;
+    setIsDeleting(true);
     try {
-      await deletePayment(paymentToDelete.id);
-      useUIStore.getState().showToast("Paiement supprimé avec succès.", "success");
+      const res = await deletePayment(paymentToDelete.id, reason);
+      if (res?.pendingApproval) {
+        useUIStore.getState().showToast(res.message ?? "Demande d'archivage envoyée à l'administrateur.", "success");
+      } else {
+        useUIStore.getState().showToast("Paiement archivé avec succès.", "success");
+      }
       setPaymentToDelete(null);
     } catch (err) {
       useUIStore.getState().showToast(err instanceof ApiClientError ? err.message : "Une erreur est survenue.", "error");
-      setPaymentToDelete(null);
+    } finally {
+      setIsDeleting(false);
     }
   };
 
@@ -164,6 +188,12 @@ export default function PaymentsPage() {
     label: `${s.firstName} ${s.lastName} (${s.matricule})`,
     value: s.id
   }));
+  if (editingPayment?.student && !studentOptions.some(o => o.value === editingPayment.studentId)) {
+    studentOptions.unshift({
+      label: `${editingPayment.student.firstName} ${editingPayment.student.lastName} (${editingPayment.student.matricule}) — Archivé`,
+      value: editingPayment.studentId,
+    });
+  }
 
   const methodOptions = [
     { label: "Espèces", value: "Espèces" },
@@ -239,7 +269,12 @@ export default function PaymentsPage() {
                   <tr key={p.id} className="hover:bg-secondary/20 transition-colors">
                     <td className="px-6 py-4 text-muted-foreground">{new Date(p.date).toLocaleDateString('fr-FR')}</td>
                     <td className="px-6 py-4 font-medium text-foreground">
-                      {p.student ? `${p.student.firstName} ${p.student.lastName}` : 'Inconnu'}
+                      <span>{p.student ? `${p.student.firstName} ${p.student.lastName}` : 'Inconnu'}</span>
+                      {p.student?.archivedAt && (
+                        <span className="ml-2 inline-flex items-center rounded px-1.5 py-0.5 text-[11px] font-medium bg-secondary text-muted-foreground">
+                          Étudiant archivé
+                        </span>
+                      )}
                     </td>
                     <td className="px-6 py-4 capitalize text-muted-foreground">{p.method?.replace('_', ' ')}</td>
                     <td className="px-6 py-4 font-medium text-foreground whitespace-nowrap tabular-nums">
@@ -279,7 +314,7 @@ export default function PaymentsPage() {
                               }}
                               className="flex items-center gap-2 px-3 py-1.5 text-sm text-destructive hover:bg-destructive/10 w-full text-left"
                             >
-                              <Trash2 className="w-4 h-4" /> Supprimer
+                              <Archive className="w-4 h-4" /> Archiver
                             </button>
                           </div>
                         )}
@@ -330,144 +365,141 @@ export default function PaymentsPage() {
             className="border-0 p-2 bg-transparent"
           />
         ) : (
-        <form onSubmit={handleFormSubmit} className="space-y-4 pt-2" noValidate data-live-form="true">
+          <form onSubmit={handleFormSubmit} className="space-y-4 pt-2" noValidate data-live-form="true">
 
-          <div className="space-y-2 relative z-50">
-            <label className="text-sm font-medium">Étudiant</label>
-            <Select
-              options={studentOptions}
-              value={formData.studentId}
-              onChange={(val) => {
-                setFormData({ ...formData, studentId: val });
-                validation.markChanged("studentId");
-              }}
-              onBlur={() => validation.markTouched("studentId")}
-              validationState={editingPayment ? "idle" : validation.getState("studentId")}
-              placeholder="Sélectionner un étudiant"
-              isSearchable={true}
-              disabled={!!editingPayment}
-            />
-            <FieldError message={validation.getError("studentId")} />
-          </div>
-
-          <div className="space-y-2">
-            <label className="text-sm font-medium">Montant (FCFA)</label>
-            <input
-              type="number"
-              value={formData.amount}
-              onChange={e => {
-                setFormData({ ...formData, amount: e.target.value });
-                validation.markDirty("amount");
-              }}
-              {...validation.inputProps("amount")}
-              required
-              min="1"
-              className={cn(
-                "w-full p-2 border rounded-md bg-background focus:outline-none focus:ring-1 transition-all text-sm",
-                fieldStateClass(validation.getState("amount")),
-                validation.getState("amount") === "invalid" && "animate-shake"
-              )}
-            />
-            <FieldError message={validation.getError("amount")} />
-          </div>
-
-          <div className="grid grid-cols-2 gap-4 relative z-40">
-            <div className="space-y-2">
-              <label className="text-sm font-medium">Méthode</label>
+            <div className="space-y-2 relative z-50">
+              <label className="text-sm font-medium">Étudiant</label>
               <Select
-                options={methodOptions}
-                value={formData.method}
-                onChange={(val) => setFormData({ ...formData, method: val as PaymentMethod })}
+                options={studentOptions}
+                value={formData.studentId}
+                onChange={(val) => {
+                  setFormData({ ...formData, studentId: val });
+                  validation.markChanged("studentId");
+                }}
+                onBlur={() => validation.markTouched("studentId")}
+                validationState={editingPayment ? "idle" : validation.getState("studentId")}
+                placeholder="Sélectionner un étudiant"
+                isSearchable={true}
+                disabled={!!editingPayment}
               />
+              <FieldError message={validation.getError("studentId")} />
             </div>
 
             <div className="space-y-2">
-              <label className="text-sm font-medium">Date</label>
-              <DatePicker
-                value={formData.date ? new Date(formData.date) : undefined}
-                onChange={(d) => {
-                  setFormData({ ...formData, date: d ? d.toISOString().split('T')[0] : "" });
-                  validation.markChanged("date");
+              <label className="text-sm font-medium">Montant (FCFA)</label>
+              <input
+                type="number"
+                value={formData.amount}
+                onChange={e => {
+                  setFormData({ ...formData, amount: e.target.value });
+                  validation.markDirty("amount");
                 }}
-                onBlur={() => validation.markTouched("date")}
-                validationState={validation.getState("date")}
+                {...validation.inputProps("amount")}
+                required
+                min="1"
+                className={cn(
+                  "w-full p-2 border rounded-md bg-background focus:outline-none focus:ring-1 transition-all text-sm",
+                  fieldStateClass(validation.getState("amount")),
+                  validation.getState("amount") === "invalid" && "animate-shake"
+                )}
               />
-              <FieldError message={validation.getError("date")} />
+              <FieldError message={validation.getError("amount")} />
             </div>
-          </div>
 
-          <div className="space-y-2">
-            <label className="text-sm font-medium text-muted-foreground">Référence (optionnel)</label>
-            <input
-              type="text"
-              value={formData.reference}
-              onChange={e => {
-                setFormData({ ...formData, reference: e.target.value });
-                validation.markDirty("reference");
-              }}
-              {...validation.inputProps("reference")}
-              className={cn(
-                "w-full p-2 border rounded-md bg-background focus:outline-none focus:ring-1 transition-all text-sm",
-                fieldStateClass(validation.getState("reference"))
-              )}
-              placeholder="Ex: Ref chèque ou transaction mobile"
-            />
-          </div>
+            <div className="grid grid-cols-2 gap-4 relative z-40">
+              <div className="space-y-2">
+                <label className="text-sm font-medium">Méthode</label>
+                <Select
+                  options={methodOptions}
+                  value={formData.method}
+                  onChange={(val) => setFormData({ ...formData, method: val as PaymentMethod })}
+                />
+              </div>
 
-          <div className="flex justify-end gap-3 pt-4 border-t border-border mt-6">
-            <button
-              type="button"
-              onClick={() => setIsModalOpen(false)}
-              disabled={isSubmitting}
-              className="px-4 py-2 text-sm font-medium border border-border rounded-md hover:bg-secondary transition-colors"
-            >
-              Annuler
-            </button>
-            <button
-              type="submit"
-              disabled={isSubmitting}
-              className="px-4 py-2 bg-primary text-primary-foreground text-sm font-medium rounded-md hover:bg-primary/90 transition-colors disabled:opacity-50"
-            >
-              {isSubmitting ? "Enregistrement..." : (editingPayment ? "Enregistrer" : "Valider le paiement")}
-            </button>
-          </div>
-        </form>
+              <div className="space-y-2">
+                <label className="text-sm font-medium">Date</label>
+                <DatePicker
+                  value={formData.date ? new Date(formData.date) : undefined}
+                  onChange={(d) => {
+                    setFormData({ ...formData, date: d ? d.toISOString().split('T')[0] : "" });
+                    validation.markChanged("date");
+                  }}
+                  onBlur={() => validation.markTouched("date")}
+                  validationState={validation.getState("date")}
+                />
+                <FieldError message={validation.getError("date")} />
+              </div>
+            </div>
+
+            <div className="space-y-2">
+              <label className="text-sm font-medium text-muted-foreground">Référence (optionnel)</label>
+              <input
+                type="text"
+                value={formData.reference}
+                onChange={e => {
+                  setFormData({ ...formData, reference: e.target.value });
+                  validation.markDirty("reference");
+                }}
+                {...validation.inputProps("reference")}
+                className={cn(
+                  "w-full p-2 border rounded-md bg-background focus:outline-none focus:ring-1 transition-all text-sm",
+                  fieldStateClass(validation.getState("reference"))
+                )}
+                placeholder="Ex: Ref chèque ou transaction mobile"
+              />
+            </div>
+
+            {editingPayment && !isAdmin && (
+              <div className="space-y-1.5">
+                <label className="text-sm font-medium text-foreground">
+                  Motif de la modification <span className="text-rose-600">*</span>
+                </label>
+                <textarea
+                  value={editReason}
+                  onChange={(e) => {
+                    setEditReason(e.target.value);
+                    if (editReasonError) setEditReasonError("");
+                  }}
+                  rows={2}
+                  placeholder="Expliquez la raison de cette modification..."
+                  className="w-full p-2 border border-border rounded-md bg-background text-sm focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary"
+                />
+                {editReasonError && <p className="text-xs text-rose-600 dark:text-rose-400">{editReasonError}</p>}
+              </div>
+            )}
+
+            <div className="flex justify-end gap-3 pt-4 border-t border-border mt-6">
+              <button
+                type="button"
+                onClick={() => setIsModalOpen(false)}
+                disabled={isSubmitting}
+                className="px-4 py-2 text-sm font-medium border border-border rounded-md hover:bg-secondary transition-colors"
+              >
+                Annuler
+              </button>
+              <LoadingButton
+                type="submit"
+                loading={isSubmitting}
+                loadingText="Enregistrement..."
+                className="px-4 py-2 bg-primary text-primary-foreground text-sm font-medium rounded-md hover:opacity-90"
+              >
+                {editingPayment ? "Enregistrer" : "Valider le paiement"}
+              </LoadingButton>
+            </div>
+          </form>
         )}
       </Modal>
 
-      {/* Delete Confirmation Modal */}
-      <Modal
+      {/* Archive Confirmation Modal */}
+      <ArchiveConfirmModal
         isOpen={!!paymentToDelete}
-        onClose={() => setPaymentToDelete(null)}
-        title="Supprimer ce paiement ?"
-      >
-        <div className="space-y-6 py-2">
-          <div className="flex flex-col items-center justify-center text-center space-y-4">
-            <div className="w-16 h-16 bg-red-50 rounded-full flex items-center justify-center">
-              <Trash2 className="w-8 h-8 text-red-500" />
-            </div>
-            <p className="text-sm text-muted-foreground max-w-sm">
-              Vous êtes sur le point de supprimer un paiement de <span className="font-semibold text-foreground">{formatCurrency(paymentToDelete?.amount || 0)}</span>.
-              <br />Cette action est <span className="text-destructive font-medium">définitive</span>.
-            </p>
-          </div>
-
-          <div className="flex justify-center gap-3 pt-4">
-            <button
-              onClick={() => setPaymentToDelete(null)}
-              className="px-5 py-2.5 rounded-md text-sm font-medium border border-border hover:bg-secondary transition-colors"
-            >
-              Annuler
-            </button>
-            <button
-              onClick={handleDelete}
-              className="px-5 py-2.5 rounded-md text-sm font-medium bg-red-600 text-white hover:bg-red-700 shadow-sm transition-colors"
-            >
-              Oui, supprimer
-            </button>
-          </div>
-        </div>
-      </Modal>
+        onClose={() => !isDeleting && setPaymentToDelete(null)}
+        onConfirm={handleDelete}
+        title={isAdmin ? "Archiver ce paiement ?" : "Demander l'archivage"}
+        itemName={paymentToDelete ? `${paymentToDelete.receiptNumber ?? "Paiement"} (${formatCurrency(paymentToDelete.amount)})` : ""}
+        isAdmin={isAdmin}
+        isLoading={isDeleting}
+      />
     </div>
   );
 }

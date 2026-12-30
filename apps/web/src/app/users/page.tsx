@@ -4,7 +4,7 @@ import Image from 'next/image';
 import { useState, useEffect, useMemo } from 'react';
 import { Card } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
-import { Search, Plus, Edit2, Trash2, X, Mail, MoreHorizontal, User as UserIcon, Copy, ShieldAlert, KeyRound } from 'lucide-react';
+import { Search, Plus, Edit2, Archive, X, Mail, MoreHorizontal, User as UserIcon, Copy, ShieldAlert, KeyRound } from 'lucide-react';
 import { useUsers, createUser, updateUser, deleteUser, resetUserPassword } from '@/lib/hooks/useUsers';
 import { useCenters } from '@/lib/hooks/useCenters';
 import { useCan, useSession } from '@/lib/hooks/useSession';
@@ -12,6 +12,8 @@ import { ApiClientError } from '@/lib/api/client';
 import type { UserDTO } from '@/lib/api/types';
 import { useRoles } from '@/lib/hooks/useRoles';
 import { Modal } from '@/components/ui/modal';
+import { ArchiveConfirmModal } from '@/components/ui/archive-confirm-modal';
+import { LoadingButton } from '@/components/ui/loading-button';
 import { Select } from '@/components/ui/select';
 import { FieldError } from '@/components/ui/field-feedback';
 import { CardGridItemSkeleton } from '@/components/ui/skeleton';
@@ -54,7 +56,15 @@ export default function UsersPage() {
   const [editingUser, setEditingUser] = useState<UserDTO | null>(null);
   const [openDropdownId, setOpenDropdownId] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [newUserInfo, setNewUserInfo] = useState<{ matricule: string; password: string; name?: string; isReset?: boolean } | null>(null);
+  const [isDeleting, setIsDeleting] = useState(false);
+  const [newUserInfo, setNewUserInfo] = useState<{
+    matricule: string;
+    email?: string;
+    password: string;
+    name?: string;
+    isReset?: boolean;
+    requiresEmailVerification?: boolean;
+  } | null>(null);
 
   useEffect(() => {
     const handleClickOutside = (e: MouseEvent) => {
@@ -165,7 +175,12 @@ export default function UsersPage() {
           centerIds: formData.centerIds,
         });
         setIsModalOpen(false);
-        setNewUserInfo({ matricule: user.matricule || '', password: provisionalPassword });
+        setNewUserInfo({
+          matricule: user.matricule || '',
+          email: user.email,
+          password: provisionalPassword,
+          requiresEmailVerification: user.roles.includes('ADMIN') && !user.emailVerifiedAt,
+        });
       }
     } catch (err) {
       useUIStore.getState().showToast(err instanceof ApiClientError ? err.message : "Une erreur est survenue.", "error");
@@ -174,20 +189,22 @@ export default function UsersPage() {
     }
   };
 
-  const handleDelete = async () => {
-    if (!editingUser) return;
+  const handleDelete = async (reason: string) => {
+    if (!editingUser || isDeleting) return;
+    setIsDeleting(true);
     try {
-      await deleteUser(editingUser.id);
-      useUIStore.getState().showToast("Utilisateur supprimé avec succès.", "success");
+      const res = await deleteUser(editingUser.id, reason);
+      if (res?.pendingApproval) {
+        useUIStore.getState().showToast(res.message ?? "Demande d'archivage envoyée à l'administrateur.", "success");
+      } else {
+        useUIStore.getState().showToast("Utilisateur archivé avec succès.", "success");
+      }
       setIsDeleteModalOpen(false);
       setEditingUser(null);
     } catch (err) {
-      if (err instanceof ApiClientError && err.status === 409) {
-        useUIStore.getState().showToast("Désactivez plutôt que de supprimer : cet utilisateur a des paiements/dépenses enregistrés.", "error");
-      } else {
-        useUIStore.getState().showToast(err instanceof ApiClientError ? err.message : "Une erreur est survenue.", "error");
-      }
-      setIsDeleteModalOpen(false);
+      useUIStore.getState().showToast(err instanceof ApiClientError ? err.message : "Une erreur est survenue.", "error");
+    } finally {
+      setIsDeleting(false);
     }
   };
 
@@ -198,6 +215,7 @@ export default function UsersPage() {
       const { matricule, provisionalPassword } = await resetUserPassword(resetTarget.id);
       setNewUserInfo({
         matricule: matricule || '',
+        email: resetTarget.email,
         password: provisionalPassword,
         name: `${resetTarget.firstName} ${resetTarget.lastName}`,
         isReset: true,
@@ -341,7 +359,7 @@ export default function UsersPage() {
                         }}
                         className="flex items-center gap-2 px-3 py-1.5 text-sm text-destructive hover:bg-destructive/10 w-full text-left"
                       >
-                        <Trash2 className="w-4 h-4" /> Supprimer
+                        <Archive className="w-4 h-4" /> Archiver
                       </button>
                     </div>
                   )}
@@ -383,6 +401,11 @@ export default function UsersPage() {
                 <Badge variant="outline" className={`px-3 py-0.5 rounded-full text-[10px] font-medium border-none ${user.status === 'actif' ? 'bg-emerald-50 text-emerald-600' : 'bg-rose-50 text-rose-600'}`}>
                   {user.status === 'actif' ? 'Actif' : 'Inactif'}
                 </Badge>
+                {user.roles.includes('ADMIN') && !user.emailVerifiedAt && (
+                  <Badge variant="outline" className="px-3 py-0.5 rounded-full text-[10px] font-medium border-none bg-amber-50 text-amber-700 dark:bg-amber-950/40 dark:text-amber-300">
+                    E-mail à vérifier
+                  </Badge>
+                )}
               </div>
 
               {/* Action Buttons */}
@@ -509,8 +532,8 @@ export default function UsersPage() {
                     }}
                     className={cn(
                       "px-4 py-2 rounded-md text-sm font-medium transition-colors border",
-                      formData.roles.includes(role.name) 
-                        ? (role.name === 'ADMIN' ? "bg-cyan-50 text-cyan-700 border-cyan-200" : "bg-primary text-primary-foreground border-primary") 
+                      formData.roles.includes(role.name)
+                        ? (role.name === 'ADMIN' ? "bg-cyan-50 text-cyan-700 border-cyan-200" : "bg-primary text-primary-foreground border-primary")
                         : "bg-background text-muted-foreground border-border hover:bg-muted"
                     )}
                   >
@@ -557,6 +580,11 @@ export default function UsersPage() {
                     ? 'L’utilisateur ne verra que les données (étudiants, classes, formations, paiements, dépenses…) des centres cochés.'
                     : 'Aucun centre coché : l’utilisateur aura accès à tous les centres de l’organisation.'}
               </p>
+              {formData.roles.includes('ADMIN') && (!editingUser || !editingUser.emailVerifiedAt) && (
+                <div className="p-2.5 rounded-md bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800/60 text-xs text-amber-800 dark:text-amber-200">
+                  Un code de confirmation sera envoyé sur son adresse e-mail lors de sa première connexion.
+                </div>
+              )}
             </div>
           </div>
 
@@ -569,50 +597,28 @@ export default function UsersPage() {
             >
               Annuler
             </button>
-            <button
+            <LoadingButton
               type="submit"
-              disabled={isSubmitting}
-              className="px-4 py-2 text-sm font-medium text-primary-foreground bg-primary hover:bg-primary/90 rounded-md transition-colors disabled:opacity-50"
+              loading={isSubmitting}
+              loadingText="Enregistrement..."
+              className="px-4 py-2 text-sm font-medium text-primary-foreground bg-primary hover:opacity-90 rounded-md"
             >
-              {isSubmitting ? "Enregistrement..." : (editingUser ? "Enregistrer" : "Créer")}
-            </button>
+              {editingUser ? "Enregistrer" : "Créer"}
+            </LoadingButton>
           </div>
         </form>
       </Modal>
 
-      {/* Modal Suppression */}
-      <Modal
+      {/* Modal Archivage */}
+      <ArchiveConfirmModal
         isOpen={isDeleteModalOpen}
-        onClose={() => setIsDeleteModalOpen(false)}
-        title="Supprimer l'utilisateur"
-      >
-        <div className="space-y-6 py-2">
-          <div className="flex flex-col items-center justify-center text-center space-y-4">
-            <div className="w-16 h-16 bg-red-50 rounded-full flex items-center justify-center">
-              <Trash2 className="w-8 h-8 text-red-500" />
-            </div>
-            <p className="text-sm text-muted-foreground max-w-sm">
-              Vous êtes sur le point de supprimer l’utilisateur <span className="font-semibold text-foreground">{editingUser?.firstName} {editingUser?.lastName}</span>.
-              <br />Cette action est <span className="text-destructive font-medium">définitive</span> et supprimera toutes les données associées.
-            </p>
-          </div>
-
-          <div className="flex justify-center gap-3 pt-4">
-            <button
-              onClick={() => setIsDeleteModalOpen(false)}
-              className="px-5 py-2.5 rounded-md text-sm font-medium border border-border hover:bg-secondary transition-colors"
-            >
-              Annuler
-            </button>
-            <button
-              onClick={handleDelete}
-              className="px-5 py-2.5 rounded-md text-sm font-medium bg-red-600 text-white hover:bg-red-700 shadow-sm transition-colors"
-            >
-              Oui, supprimer
-            </button>
-          </div>
-        </div>
-      </Modal>
+        onClose={() => !isDeleting && setIsDeleteModalOpen(false)}
+        onConfirm={handleDelete}
+        title={canResetPasswords ? "Archiver cet utilisateur ?" : "Demander l'archivage"}
+        itemName={editingUser ? `${editingUser.firstName} ${editingUser.lastName}` : ""}
+        isAdmin={canResetPasswords}
+        isLoading={isDeleting}
+      />
 
       {/* Modal Confirmation Réinitialisation */}
       <Modal
@@ -639,13 +645,15 @@ export default function UsersPage() {
             >
               Annuler
             </button>
-            <button
+            <LoadingButton
+              type="button"
               onClick={handleResetPassword}
-              disabled={isResetting}
-              className="px-5 py-2.5 rounded-md text-sm font-medium bg-primary text-primary-foreground hover:bg-primary/90 shadow-sm transition-colors disabled:opacity-50"
+              loading={isResetting}
+              loadingText="Réinitialisation..."
+              className="px-5 py-2.5 rounded-md text-sm font-medium bg-primary text-primary-foreground hover:opacity-90 shadow-sm"
             >
-              {isResetting ? 'Réinitialisation...' : 'Oui, réinitialiser'}
-            </button>
+              Oui, réinitialiser
+            </LoadingButton>
           </div>
         </div>
       </Modal>
@@ -677,6 +685,14 @@ export default function UsersPage() {
           </div>
 
           <div className="bg-secondary/50 rounded-lg p-4 grid grid-cols-[180px_1fr] gap-y-3 items-center">
+            {newUserInfo?.email && (
+              <>
+                <span className="text-sm font-medium text-muted-foreground">Adresse e-mail</span>
+                <span className="text-sm font-semibold text-foreground break-all">{newUserInfo.email}</span>
+                <div className="col-span-2 border-t border-border/50 my-1"></div>
+              </>
+            )}
+
             <span className="text-sm font-medium text-muted-foreground">Matricule</span>
             <span className="text-sm font-bold text-foreground font-mono">{newUserInfo?.matricule}</span>
 
@@ -696,12 +712,17 @@ export default function UsersPage() {
                   }
                 }}
                 className="p-1.5 hover:bg-black/5 rounded-md text-muted-foreground transition-colors"
-                title="Copier le mot de passe"
               >
                 <Copy className="w-4 h-4" />
               </button>
             </div>
           </div>
+
+          {newUserInfo?.requiresEmailVerification && (
+            <p className="text-xs text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800/60 rounded-lg p-3 text-center">
+              Pour activer ce compte administrateur, un code de vérification sera envoyé à son adresse e-mail lors de sa première connexion.
+            </p>
+          )}
 
           <div className="flex justify-center pt-2">
             <button

@@ -64,11 +64,14 @@ export const users = pgTable(
     isSuperAdmin: boolean('isSuperAdmin').notNull().default(false),
     status: text('status').notNull().default('actif'),
     lastLoginAt: timestamp('lastLoginAt', { precision: 3 }),
+    emailVerifiedAt: timestamp('emailVerifiedAt', { precision: 3 }),
     mustChangePassword: boolean('mustChangePassword').notNull().default(false),
     tourCompletedAt: timestamp('tourCompletedAt', { precision: 3 }),
     organizationId: text('organizationId').references(() => organizations.id, {
       onDelete: 'cascade',
     }),
+    archivedAt: timestamp('archivedAt', { precision: 3 }),
+    archivedById: text('archivedById'),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
@@ -90,6 +93,8 @@ export const formations = pgTable('Formation', {
   organizationId: text('organizationId')
     .notNull()
     .references(() => organizations.id, { onDelete: 'cascade' }),
+  archivedAt: timestamp('archivedAt', { precision: 3 }),
+  archivedById: text('archivedById'),
   createdAt: createdAt(),
   updatedAt: updatedAt(),
 });
@@ -110,6 +115,8 @@ export const classGroups = pgTable('ClassGroup', {
   organizationId: text('organizationId')
     .notNull()
     .references(() => organizations.id, { onDelete: 'cascade' }),
+  archivedAt: timestamp('archivedAt', { precision: 3 }),
+  archivedById: text('archivedById'),
   createdAt: createdAt(),
   updatedAt: updatedAt(),
 });
@@ -134,6 +141,8 @@ export const students = pgTable(
     organizationId: text('organizationId')
       .notNull()
       .references(() => organizations.id, { onDelete: 'cascade' }),
+    archivedAt: timestamp('archivedAt', { precision: 3 }),
+    archivedById: text('archivedById'),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
@@ -180,6 +189,8 @@ export const payments = pgTable('Payment', {
   organizationId: text('organizationId')
     .notNull()
     .references(() => organizations.id, { onDelete: 'cascade' }),
+  archivedAt: timestamp('archivedAt', { precision: 3 }),
+  archivedById: text('archivedById'),
   createdAt: createdAt(),
   updatedAt: updatedAt(),
 });
@@ -198,6 +209,8 @@ export const expenses = pgTable('Expense', {
   organizationId: text('organizationId')
     .notNull()
     .references(() => organizations.id, { onDelete: 'cascade' }),
+  archivedAt: timestamp('archivedAt', { precision: 3 }),
+  archivedById: text('archivedById'),
   createdAt: createdAt(),
   updatedAt: updatedAt(),
 });
@@ -312,6 +325,67 @@ export const emailVerifications = pgTable('EmailVerification', {
   expiresAtIndex: index('EmailVerification_expiresAt_idx').on(table.expiresAt),
 }));
 
+export const approvalRequests = pgTable('ApprovalRequest', {
+  id: id(),
+  organizationId: text('organizationId')
+    .notNull()
+    .references(() => organizations.id, { onDelete: 'cascade' }),
+  actionType: text('actionType').notNull(),
+  resourceType: text('resourceType').notNull(),
+  resourceId: text('resourceId').notNull(),
+  resourceLabel: text('resourceLabel').notNull(),
+  payload: jsonb('payload'),
+  snapshot: jsonb('snapshot'),
+  reason: text('reason').notNull(),
+  status: text('status').notNull().default('pending'),
+  requestedById: text('requestedById')
+    .notNull()
+    .references(() => users.id, { onDelete: 'cascade' }),
+  reviewedById: text('reviewedById').references(() => users.id, { onDelete: 'set null' }),
+  reviewedAt: timestamp('reviewedAt', { precision: 3 }),
+  reviewNote: text('reviewNote'),
+  createdAt: createdAt(),
+  updatedAt: updatedAt(),
+}, (table) => ({
+  orgStatusIndex: index('ApprovalRequest_org_status_createdAt_idx').on(
+    table.organizationId,
+    table.status,
+    table.createdAt,
+  ),
+  orgResourceIndex: index('ApprovalRequest_org_resource_idx').on(
+    table.organizationId,
+    table.resourceType,
+    table.resourceId,
+  ),
+}));
+
+export const adminNotifications = pgTable('AdminNotification', {
+  id: id(),
+  organizationId: text('organizationId')
+    .notNull()
+    .references(() => organizations.id, { onDelete: 'cascade' }),
+  recipientId: text('recipientId')
+    .notNull()
+    .references(() => users.id, { onDelete: 'cascade' }),
+  actorId: text('actorId').references(() => users.id, { onDelete: 'set null' }),
+  kind: text('kind').notNull(),
+  title: text('title').notNull(),
+  message: text('message').notNull(),
+  href: text('href'),
+  approvalRequestId: text('approvalRequestId').references(() => approvalRequests.id, {
+    onDelete: 'set null',
+  }),
+  readAt: timestamp('readAt', { precision: 3 }),
+  createdAt: createdAt(),
+}, (table) => ({
+  recipientIndex: index('AdminNotification_recipient_idx').on(
+    table.organizationId,
+    table.recipientId,
+    table.readAt,
+    table.createdAt,
+  ),
+}));
+
 export const centerUsers = pgTable(
   '_CenterUsers',
   {
@@ -360,3 +434,5 @@ export type PlatformPayment = typeof platformPayments.$inferSelect;
 export type Role = typeof roles.$inferSelect;
 export type RolePermission = typeof rolePermissions.$inferSelect;
 export type EmailVerification = typeof emailVerifications.$inferSelect;
+export type ApprovalRequest = typeof approvalRequests.$inferSelect;
+export type AdminNotification = typeof adminNotifications.$inferSelect;

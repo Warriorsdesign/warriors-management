@@ -8,6 +8,7 @@ import { useSession } from "@/lib/hooks/useSession";
 import { usePathname } from "next/navigation";
 import { MultiSelect } from "@/components/ui/multi-select";
 import { UserMenu } from "@/components/layout/UserMenu";
+import { NotificationBell } from "@/components/layout/NotificationBell";
 import { cn } from "@/lib/utils";
 
 export function Topbar() {
@@ -36,7 +37,7 @@ export function Topbar() {
   return (
     <header className="h-16 bg-card border-b border-border flex items-center justify-between px-4 md:px-6 sticky top-0 z-30 w-full">
       <div className="flex items-center gap-4 flex-1">
-        <button 
+        <button
           onClick={toggleMobileMenu}
           className="md:hidden text-muted-foreground hover:text-foreground"
         >
@@ -69,18 +70,20 @@ export function Topbar() {
         )}
 
         {/* Search Bar removed to avoid duplication */}
-        
+
         <div
           className={cn(
             "flex items-center gap-2 md:gap-3",
             (showCenterFilter || Boolean(topbarAction)) && "border-l border-border pl-3 md:pl-4"
           )}
         >
-          <Badge variant="outline" className="h-7 px-2 font-medium bg-card text-muted-foreground whitespace-nowrap">
+          <Badge variant="outline" className="h-7 px-2 font-medium bg-card text-muted-foreground whitespace-nowrap hidden sm:inline-flex">
             <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 mr-2 flex-shrink-0"></span>
             Système à jour
           </Badge>
-          
+
+          <NotificationBell />
+
           <UserMenu />
         </div>
       </div>

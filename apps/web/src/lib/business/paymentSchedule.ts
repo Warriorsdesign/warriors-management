@@ -1,5 +1,5 @@
 import { addWeeks, addMonths } from 'date-fns';
-import { and, asc, eq, ne, sum } from 'drizzle-orm';
+import { and, asc, eq, isNull, ne, sum } from 'drizzle-orm';
 import type { TenantClient } from '@/lib/db-types';
 import { payments, paymentSchedules, students } from '@/lib/db/schema';
 import { ApiError } from '@/lib/api/errors';
@@ -8,7 +8,7 @@ export type IntervalType =
   | '1_semaine' | '2_semaines' | '3_semaines'
   | '1_mois' | '2_mois' | '3_mois' | '4_mois';
 
-export type InstallmentStatus = 'a_jour' | 'en_retard' | 'solde';
+export type InstallmentStatus = 'a_jour' | 'en_retard' | 'solde' | 'suspendu' | 'abandonne';
 
 export interface Installment {
   dueDate: string; // ISO date, immutable une fois créée
@@ -128,26 +128,59 @@ export function computeScheduleTotals(installments: Installment[], totalCost: nu
   return { paidAmount, remainingAmount, status };
 }
 
+function frozenPaymentStatus(studentStatus?: string): 'suspendu' | 'abandonne' | null {
+  if (studentStatus === 'suspendu' || studentStatus === 'abandonne') return studentStatus;
+  return null;
+}
+
+/**
+ * Applique le statut de l'étudiant à l'échéancier : un étudiant suspendu ou abandonné voit son
+ * statut de paiement et ses échéances non soldées passer automatiquement à ce statut. Les
+ * échéances déjà soldées restent "solde".
+ */
+export function applyStudentStatusToSchedule(
+  installments: Installment[],
+  totals: ScheduleTotals,
+  studentStatus?: string
+): { installments: Installment[]; totals: ScheduleTotals } {
+  const frozen = frozenPaymentStatus(studentStatus);
+  if (!frozen) return { installments, totals };
+  return {
+    installments: installments.map((i) => (i.amount > 0 ? { ...i, status: frozen } : i)),
+    totals: { ...totals, status: frozen },
+  };
+}
+
 /**
  * Statuts recalculés au moment de la lecture : le statut stocké n'est mis à jour qu'à chaque
- * paiement, alors qu'une échéance non soldée devient "en retard" dès que sa date passe, même
- * sans aucun nouveau paiement. À appliquer sur tout échéancier lu en base avant affichage.
+ * paiement ou changement de statut, alors qu'une échéance non soldée devient "en retard" dès
+ * que sa date passe, et qu'un étudiant suspendu ou abandonné fige son statut de paiement.
  */
 export function withLiveStatus<T extends { status: string; remainingAmount: number; installments?: unknown }>(
   schedule: T,
-  now: Date = new Date()
+  now: Date = new Date(),
+  studentStatus?: string
 ): T {
+  const frozen = frozenPaymentStatus(studentStatus);
   const installments = schedule.installments as Installment[] | null | undefined;
-  if (!Array.isArray(installments)) return schedule;
-  const fresh = installments.map((i) => ({ ...i, status: computeInstallmentStatus(i.amount, i.dueDate, now) }));
+  if (!Array.isArray(installments)) {
+    return frozen ? { ...schedule, status: frozen } : schedule;
+  }
+  const fresh = installments.map((i) => ({
+    ...i,
+    status: frozen && i.amount > 0 ? frozen : computeInstallmentStatus(i.amount, i.dueDate, now),
+  }));
   const hasLate = fresh.some((i) => i.status === 'en_retard');
-  const status: InstallmentStatus = schedule.remainingAmount <= 0 ? 'solde' : hasLate ? 'en_retard' : 'a_jour';
+  const status: InstallmentStatus =
+    frozen ??
+    (schedule.remainingAmount <= 0 ? 'solde' : hasLate ? 'en_retard' : 'a_jour');
   return { ...schedule, installments: fresh, status };
 }
 
-export function buildInitialSchedule(input: InstallmentPlanInput, now: Date = new Date()) {
-  const installments = buildInstallmentPlan(input, now);
-  const totals = computeScheduleTotals(installments, input.totalCost);
+export function buildInitialSchedule(input: InstallmentPlanInput, now: Date = new Date(), studentStatus?: string) {
+  const baseInstallments = buildInstallmentPlan(input, now);
+  const baseTotals = computeScheduleTotals(baseInstallments, input.totalCost);
+  const { installments, totals } = applyStudentStatusToSchedule(baseInstallments, baseTotals, studentStatus);
   return { totalAmount: input.totalCost, installments, ...totals };
 }
 
@@ -168,6 +201,7 @@ export async function assertPaymentFits(
   const [paid] = await tx.select({ amount: sum(payments.amount) }).from(payments).where(and(
     eq(payments.studentId, studentId),
     eq(payments.organizationId, orgId),
+    isNull(payments.archivedAt),
     ...(excludePaymentId ? [ne(payments.id, excludePaymentId)] : []),
   ));
   const remaining = Math.max(0, schedule.totalAmount - Number(paid?.amount ?? 0));
@@ -201,7 +235,7 @@ export async function rebuildScheduleForStudent(tx: TenantClient, studentId: str
   if (!schedule) throw new ApiError(404, 'Payment schedule not found', 'NOT_FOUND');
 
   const paymentRows = await tx.select().from(payments)
-    .where(and(eq(payments.studentId, studentId), eq(payments.organizationId, orgId)))
+    .where(and(eq(payments.studentId, studentId), eq(payments.organizationId, orgId), isNull(payments.archivedAt)))
     .orderBy(asc(payments.date), asc(payments.createdAt));
 
   const now = new Date();
@@ -220,10 +254,15 @@ export async function rebuildScheduleForStudent(tx: TenantClient, studentId: str
     installments = applyPaymentToInstallments(installments, payment.amount, now);
   }
 
-  const totals = computeScheduleTotals(installments, schedule.totalAmount);
+  const baseTotals = computeScheduleTotals(installments, schedule.totalAmount);
+  const { installments: finalInstallments, totals } = applyStudentStatusToSchedule(
+    installments,
+    baseTotals,
+    student.currentStatus
+  );
 
   const [updated] = await tx.update(paymentSchedules).set({
-      installments: installments as unknown as object,
+      installments: finalInstallments as unknown as object,
       paidAmount: totals.paidAmount,
       remainingAmount: totals.remainingAmount,
       status: totals.status,

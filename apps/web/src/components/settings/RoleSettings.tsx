@@ -7,6 +7,7 @@ import { useCan } from "@/lib/hooks/useSession";
 import { ApiClientError, revalidateResource } from "@/lib/api/client";
 import { useUIStore } from "@/lib/store/useUIStore";
 import { Modal } from "@/components/ui/modal";
+import { LoadingButton } from "@/components/ui/loading-button";
 import { FieldError } from "@/components/ui/field-feedback";
 import { cn } from "@/lib/utils";
 import { useLiveValidation, validateRequired } from "@/lib/validation/liveField";
@@ -295,16 +296,18 @@ export function RoleSettings() {
             </p>
           </div>
           <div className="flex justify-center gap-3 pt-4">
-            <button onClick={() => setRoleToDelete(null)} className="px-5 py-2.5 rounded-md text-sm font-medium border border-border hover:bg-secondary transition-colors">
+            <button type="button" disabled={isSubmitting} onClick={() => setRoleToDelete(null)} className="px-5 py-2.5 rounded-md text-sm font-medium border border-border hover:bg-secondary transition-colors disabled:opacity-50">
               Annuler
             </button>
-            <button
+            <LoadingButton
+              type="button"
               onClick={handleDelete}
-              disabled={isSubmitting}
-              className="px-5 py-2.5 rounded-md text-sm font-medium bg-red-600 text-white hover:bg-red-700 shadow-sm transition-colors disabled:opacity-50"
+              loading={isSubmitting}
+              loadingText="Suppression..."
+              className="px-5 py-2.5 rounded-md text-sm font-medium bg-red-600 text-white hover:bg-red-700 shadow-sm"
             >
-              {isSubmitting ? "Suppression..." : "Oui, supprimer"}
-            </button>
+              Oui, supprimer
+            </LoadingButton>
           </div>
         </div>
       </Modal>
@@ -319,16 +322,18 @@ export function RoleSettings() {
             )}
           </p>
           <div className="flex justify-end gap-3">
-            <button onClick={() => setRoleToReset(null)} className="px-4 py-2 rounded-md text-sm font-medium border border-border hover:bg-secondary transition-colors">
+            <button type="button" disabled={isSubmitting} onClick={() => setRoleToReset(null)} className="px-4 py-2 rounded-md text-sm font-medium border border-border hover:bg-secondary transition-colors disabled:opacity-50">
               Annuler
             </button>
-            <button
+            <LoadingButton
+              type="button"
               onClick={handleReset}
-              disabled={isSubmitting}
-              className="px-4 py-2 rounded-md text-sm font-medium bg-primary text-primary-foreground hover:bg-primary/90 transition-colors disabled:opacity-50"
+              loading={isSubmitting}
+              loadingText="Rétablissement..."
+              className="px-4 py-2 rounded-md text-sm font-medium bg-primary text-primary-foreground hover:opacity-90"
             >
-              {isSubmitting ? "Rétablissement..." : "Rétablir"}
-            </button>
+              Rétablir
+            </LoadingButton>
           </div>
         </div>
       </Modal>
@@ -551,13 +556,14 @@ function RoleEditorModal({
           >
             Annuler
           </button>
-          <button
+          <LoadingButton
             type="submit"
-            disabled={isSubmitting}
-            className="px-4 py-2 text-sm font-medium text-primary-foreground bg-primary hover:bg-primary/90 rounded-md transition-colors disabled:opacity-50"
+            loading={isSubmitting}
+            loadingText="Enregistrement..."
+            className="px-4 py-2 text-sm font-medium text-primary-foreground bg-primary hover:opacity-90 rounded-md"
           >
-            {isSubmitting ? "Enregistrement..." : "Enregistrer"}
-          </button>
+            Enregistrer
+          </LoadingButton>
         </div>
       </form>
     </Modal>

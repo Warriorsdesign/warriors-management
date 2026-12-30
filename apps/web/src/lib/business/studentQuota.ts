@@ -1,4 +1,4 @@
-import { and, eq, notInArray, sql } from 'drizzle-orm';
+import { and, eq, isNull, notInArray, sql } from 'drizzle-orm';
 import type { TenantClient } from '@/lib/db-types';
 import { plans, students, subscriptions } from '@/lib/db/schema';
 import { ApiError } from '@/lib/api/errors';
@@ -11,7 +11,7 @@ import { INACTIVE_STATUSES } from './classStatus';
  */
 export function countActiveStudents(tx: TenantClient, orgId: string): Promise<number> {
   return tx.select({ count: sql<number>`count(*)::int` }).from(students)
-    .where(and(eq(students.organizationId, orgId), notInArray(students.currentStatus, INACTIVE_STATUSES)))
+    .where(and(eq(students.organizationId, orgId), isNull(students.archivedAt), notInArray(students.currentStatus, INACTIVE_STATUSES)))
     .then(([row]) => row?.count ?? 0);
 }
 

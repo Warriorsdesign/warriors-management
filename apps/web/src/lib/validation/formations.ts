@@ -30,6 +30,7 @@ export const updateFormationSchema = z
     levelCount: z.number().int().positive().optional(),
     status: z.enum(['actif', 'inactif']).optional(),
     centerIds: centerIdsSchema.optional(),
+    reason: z.string().trim().optional(),
   })
   .refine((d) => d.hasLevels !== true || d.levelCount === undefined || d.levelCount > 0, {
     message: 'Nombre de niveaux invalide.',

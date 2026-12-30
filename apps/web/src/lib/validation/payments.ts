@@ -16,4 +16,5 @@ export const updatePaymentSchema = z.object({
   date: z.string().optional(),
   motif: z.string().trim().optional(),
   reference: z.string().trim().optional(),
+  reason: z.string().trim().optional(),
 });

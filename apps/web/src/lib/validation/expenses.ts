@@ -20,4 +20,5 @@ export const updateExpenseSchema = z.object({
   category: expenseCategorySchema.optional(),
   description: z.string().trim().optional(),
   centerId: z.string().min(1).optional(),
+  reason: z.string().trim().optional(),
 });

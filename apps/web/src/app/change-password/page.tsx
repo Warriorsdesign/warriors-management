@@ -75,9 +75,16 @@ export default function ChangePasswordPage() {
     }
   };
 
+  const [isLoggingOut, setIsLoggingOut] = useState(false);
   const handleLogout = async () => {
-    await apiFetch("/api/auth/logout", { method: "POST" }).catch(() => undefined);
-    window.location.href = "/login";
+    if (isLoggingOut) return;
+    setIsLoggingOut(true);
+    try {
+      await apiFetch("/api/auth/logout", { method: "POST" }).catch(() => undefined);
+      window.location.href = "/login";
+    } catch {
+      setIsLoggingOut(false);
+    }
   };
 
   return (
@@ -178,10 +185,12 @@ export default function ChangePasswordPage() {
 
       <button
         type="button"
+        disabled={isLoggingOut}
         onClick={handleLogout}
-        className="mt-6 z-10 inline-flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground transition-colors"
+        className="mt-6 z-10 inline-flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground transition-colors disabled:opacity-60"
       >
-        <LogOut className="w-4 h-4" /> Se déconnecter
+        {isLoggingOut ? <Loader2 className="w-4 h-4 animate-spin" /> : <LogOut className="w-4 h-4" />}
+        {isLoggingOut ? "Déconnexion..." : "Se déconnecter"}
       </button>
     </div>
   );

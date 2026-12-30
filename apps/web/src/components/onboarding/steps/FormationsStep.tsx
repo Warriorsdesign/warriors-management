@@ -8,6 +8,7 @@ import { FormationCentersField, defaultFormationCenters } from "@/components/for
 import { ApiClientError, revalidateResource } from "@/lib/api/client";
 import { useUIStore } from "@/lib/store/useUIStore";
 import { Modal } from "@/components/ui/modal";
+import { LoadingButton } from "@/components/ui/loading-button";
 import { PrerequisiteNotice } from "@/components/ui/prerequisite-notice";
 import { ImportWizard } from "@/components/import/ImportWizard";
 import { resolvePrerequisite, type OnboardingPrereqStep } from "@/lib/business/prerequisites";
@@ -144,9 +145,9 @@ export function FormationsStep({ onGoToStep }: { onGoToStep?: (step: OnboardingP
             }}
           />
           <div className="flex justify-end">
-            <button type="submit" disabled={isSubmitting} className={primaryButtonClass}>
-              <Plus className="w-4 h-4" /> {isSubmitting ? "Enregistrement..." : "Ajouter la formation"}
-            </button>
+            <LoadingButton type="submit" loading={isSubmitting} loadingText="Enregistrement..." icon={<Plus className="w-4 h-4" />} className={primaryButtonClass}>
+              Ajouter la formation
+            </LoadingButton>
           </div>
         </form>
         )}

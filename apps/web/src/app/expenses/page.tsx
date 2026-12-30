@@ -1,9 +1,11 @@
 "use client";
 
 import React, { useMemo, useState } from "react";
-import { Plus, MoreHorizontal, Edit, Trash2, Search, X, ChevronLeft, ChevronRight } from "lucide-react";
+import { Plus, MoreHorizontal, Edit, Archive, Search, X, ChevronLeft, ChevronRight } from "lucide-react";
 import { formatCurrency, cn } from "@/lib/utils";
 import { Modal } from "@/components/ui/modal";
+import { ArchiveConfirmModal } from "@/components/ui/archive-confirm-modal";
+import { LoadingButton } from "@/components/ui/loading-button";
 import { PrerequisiteNotice } from "@/components/ui/prerequisite-notice";
 import { Select } from "@/components/ui/select";
 import { DatePicker } from "@/components/ui/date-picker";
@@ -34,11 +36,15 @@ export default function ExpensesPage() {
   const [openDropdownId, setOpenDropdownId] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [isDeleting, setIsDeleting] = useState(false);
   const [selectedCategory, setSelectedCategory] = useState<string>("Toutes");
   const [page, setPage] = useState(1);
   const canWrite = useCan("expenses", "write");
 
-  const { user } = useSession();
+  const { user, roles } = useSession();
+  const isAdmin = roles.includes("ADMIN");
+  const [editReason, setEditReason] = useState("");
+  const [editReasonError, setEditReasonError] = useState("");
   const { centers: allCenters, isLoading: isCentersLoading } = useCenters();
   // Un utilisateur rattaché à des centres spécifiques ne peut enregistrer une dépense
   // que pour l'un d'eux ; un ADMIN sans centre assigné voit tous les centres de l'org.
@@ -109,6 +115,8 @@ export default function ExpensesPage() {
 
   const openEditModal = (e: ExpenseDTO) => {
     setEditingExpense(e);
+    setEditReason("");
+    setEditReasonError("");
     validation.reset();
     setFormData({
       title: e.title,
@@ -124,6 +132,10 @@ export default function ExpensesPage() {
     e.preventDefault();
 
     if (!validation.validateAll()) return;
+    if (editingExpense && !isAdmin && editReason.trim().length < 3) {
+      setEditReasonError("Veuillez indiquer un motif (au moins 3 caractères).");
+      return;
+    }
 
     setIsSubmitting(true);
     try {
@@ -133,10 +145,15 @@ export default function ExpensesPage() {
         date: formData.date,
         category: formData.category,
         centerId: formData.centerId,
+        ...(editingExpense && editReason.trim() ? { reason: editReason.trim() } : {}),
       };
       if (editingExpense) {
-        await updateExpense(editingExpense.id, payload);
-        useUIStore.getState().showToast("Dépense modifiée avec succès.", "success");
+        const res = await updateExpense(editingExpense.id, payload);
+        if (res?.pendingApproval) {
+          useUIStore.getState().showToast(res.message ?? "Demande envoyée à l'administrateur.", "success");
+        } else {
+          useUIStore.getState().showToast("Dépense modifiée avec succès.", "success");
+        }
       } else {
         await createExpense(payload);
         useUIStore.getState().showToast("Dépense enregistrée avec succès.", "success");
@@ -149,15 +166,21 @@ export default function ExpensesPage() {
     }
   };
 
-  const handleDelete = async () => {
-    if (!expenseToDelete) return;
+  const handleDelete = async (reason: string) => {
+    if (!expenseToDelete || isDeleting) return;
+    setIsDeleting(true);
     try {
-      await deleteExpense(expenseToDelete.id);
-      useUIStore.getState().showToast("Dépense supprimée avec succès.", "success");
+      const res = await deleteExpense(expenseToDelete.id, reason);
+      if (res?.pendingApproval) {
+        useUIStore.getState().showToast(res.message ?? "Demande d'archivage envoyée à l'administrateur.", "success");
+      } else {
+        useUIStore.getState().showToast("Dépense archivée avec succès.", "success");
+      }
       setExpenseToDelete(null);
     } catch (err) {
       useUIStore.getState().showToast(err instanceof ApiClientError ? err.message : "Une erreur est survenue.", "error");
-      setExpenseToDelete(null);
+    } finally {
+      setIsDeleting(false);
     }
   };
 
@@ -270,7 +293,7 @@ export default function ExpensesPage() {
                               }}
                               className="flex items-center gap-2 px-3 py-1.5 text-sm text-destructive hover:bg-destructive/10 w-full text-left"
                             >
-                              <Trash2 className="w-4 h-4" /> Supprimer
+                              <Archive className="w-4 h-4" /> Archiver
                             </button>
                           </div>
                         )}
@@ -404,6 +427,25 @@ export default function ExpensesPage() {
             <FieldError message={validation.getError("centerId")} />
           </div>
 
+          {editingExpense && !isAdmin && (
+            <div className="space-y-1.5">
+              <label className="text-sm font-medium text-foreground">
+                Motif de la modification <span className="text-rose-600">*</span>
+              </label>
+              <textarea
+                value={editReason}
+                onChange={(e) => {
+                  setEditReason(e.target.value);
+                  if (editReasonError) setEditReasonError("");
+                }}
+                rows={2}
+                placeholder="Expliquez la raison de cette modification..."
+                className="w-full p-2 border border-border rounded-md bg-background text-sm focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary"
+              />
+              {editReasonError && <p className="text-xs text-rose-600 dark:text-rose-400">{editReasonError}</p>}
+            </div>
+          )}
+
           <div className="flex justify-end gap-3 pt-4 border-t border-border mt-6">
             <button
               type="button"
@@ -413,51 +455,29 @@ export default function ExpensesPage() {
             >
               Annuler
             </button>
-            <button
+            <LoadingButton
               type="submit"
-              disabled={isSubmitting}
-              className="px-4 py-2 bg-primary text-primary-foreground text-sm font-medium rounded-md hover:bg-primary/90 transition-colors disabled:opacity-50"
+              loading={isSubmitting}
+              loadingText="Enregistrement..."
+              className="px-4 py-2 bg-primary text-primary-foreground text-sm font-medium rounded-md hover:opacity-90"
             >
-              {isSubmitting ? "Enregistrement..." : (editingExpense ? "Enregistrer" : "Valider la dépense")}
-            </button>
+              {editingExpense ? "Enregistrer" : "Valider la dépense"}
+            </LoadingButton>
           </div>
         </form>
         )}
       </Modal>
 
-      {/* Delete Confirmation Modal */}
-      <Modal
+      {/* Archive Confirmation Modal */}
+      <ArchiveConfirmModal
         isOpen={!!expenseToDelete}
-        onClose={() => setExpenseToDelete(null)}
-        title="Supprimer cette dépense ?"
-      >
-        <div className="space-y-6 py-2">
-          <div className="flex flex-col items-center justify-center text-center space-y-4">
-            <div className="w-16 h-16 bg-red-50 rounded-full flex items-center justify-center">
-              <Trash2 className="w-8 h-8 text-red-500" />
-            </div>
-            <p className="text-sm text-muted-foreground max-w-sm">
-              Vous êtes sur le point de supprimer la dépense “<span className="font-semibold text-foreground">{expenseToDelete?.title}</span>”.
-              <br />Cette action est <span className="text-destructive font-medium">définitive</span>.
-            </p>
-          </div>
-
-          <div className="flex justify-center gap-3 pt-4">
-            <button
-              onClick={() => setExpenseToDelete(null)}
-              className="px-5 py-2.5 rounded-md text-sm font-medium border border-border hover:bg-secondary transition-colors"
-            >
-              Annuler
-            </button>
-            <button
-              onClick={handleDelete}
-              className="px-5 py-2.5 rounded-md text-sm font-medium bg-red-600 text-white hover:bg-red-700 shadow-sm transition-colors"
-            >
-              Oui, supprimer
-            </button>
-          </div>
-        </div>
-      </Modal>
+        onClose={() => !isDeleting && setExpenseToDelete(null)}
+        onConfirm={handleDelete}
+        title={isAdmin ? "Archiver cette dépense ?" : "Demander l'archivage"}
+        itemName={expenseToDelete?.title ?? ""}
+        isAdmin={isAdmin}
+        isLoading={isDeleting}
+      />
     </div>
   );
 }

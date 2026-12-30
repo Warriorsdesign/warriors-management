@@ -13,6 +13,7 @@ import { SubscriptionSettings } from "@/components/settings/SubscriptionSettings
 import { RoleSettings } from "@/components/settings/RoleSettings";
 import { ConfigurationSettings } from "@/components/settings/ConfigurationSettings";
 import { PasswordInput } from "@/components/ui/password-input";
+import { LoadingButton } from "@/components/ui/loading-button";
 import { FieldError } from "@/components/ui/field-feedback";
 import {
   fieldStateClass,
@@ -428,14 +429,15 @@ function SettingsContent() {
                 </div>
 
                 <div className="pt-4 flex justify-end">
-                  <button
+                  <LoadingButton
                     type="submit"
-                    disabled={isSubmittingProfile}
-                    className="flex items-center gap-2 px-5 py-2.5 bg-primary text-primary-foreground text-sm font-medium rounded-md hover:bg-primary/90 transition-colors shadow-sm disabled:opacity-50"
+                    loading={isSubmittingProfile}
+                    loadingText="Enregistrement..."
+                    icon={<Save className="w-4 h-4" />}
+                    className="px-5 py-2.5 bg-primary text-primary-foreground text-sm font-medium rounded-md hover:opacity-90 shadow-sm"
                   >
-                    <Save className="w-4 h-4" />
-                    {isSubmittingProfile ? "Enregistrement..." : "Enregistrer le profil"}
-                  </button>
+                    Enregistrer le profil
+                  </LoadingButton>
                 </div>
               </form>
 
@@ -474,14 +476,15 @@ function SettingsContent() {
                       />
                       <FieldError message={passwordValidation.getError("newPassword")} />
                     </div>
-                    <button
+                    <LoadingButton
                       type="button"
-                      disabled={isSubmittingPassword}
+                      loading={isSubmittingPassword}
+                      loadingText="Modification..."
                       onClick={handlePasswordUpdate}
-                      className="px-4 py-2.5 bg-secondary text-foreground text-sm font-medium rounded-md hover:bg-secondary/80 transition-colors whitespace-nowrap disabled:opacity-50"
+                      className="px-4 py-2.5 bg-secondary text-foreground text-sm font-medium rounded-md hover:bg-secondary/80 whitespace-nowrap"
                     >
-                      {isSubmittingPassword ? "..." : "Modifier le mot de passe"}
-                    </button>
+                      Modifier le mot de passe
+                    </LoadingButton>
                   </div>
                 </div>
               </div>
@@ -613,14 +616,15 @@ function SettingsContent() {
                 </div>
 
                 <div className="pt-4 border-t border-border flex justify-end">
-                  <button
+                  <LoadingButton
                     type="submit"
-                    disabled={isSubmittingOrg}
-                    className="flex items-center gap-2 px-5 py-2.5 bg-primary text-primary-foreground text-sm font-medium rounded-md hover:bg-primary/90 transition-colors shadow-sm disabled:opacity-50"
+                    loading={isSubmittingOrg}
+                    loadingText="Enregistrement..."
+                    icon={<Save className="w-4 h-4" />}
+                    className="px-5 py-2.5 bg-primary text-primary-foreground text-sm font-medium rounded-md hover:opacity-90 shadow-sm"
                   >
-                    <Save className="w-4 h-4" />
-                    {isSubmittingOrg ? "Enregistrement..." : "Enregistrer l'organisation"}
-                  </button>
+                    Enregistrer l&apos;organisation
+                  </LoadingButton>
                 </div>
               </form>
             </div>

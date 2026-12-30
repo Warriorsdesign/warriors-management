@@ -1,13 +1,19 @@
 import { NextResponse } from 'next/server';
 import { db } from '@/lib/db';
 import { users, organizations, subscriptions, plans } from '@/lib/db/schema';
-import { eq } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
 import type { TenantClient } from '@/lib/db';
 import bcrypt from 'bcryptjs';
 import { subscriptionService } from '@/lib/services/subscription.service';
 import { isOnboardingRequired, PASSWORD_CHANGE_PAGE, setAuthCookie } from '@/lib/auth/session';
 import { getAccessBlock } from '@/lib/business/subscriptionAccess';
 import { clientIp, loginThrottleResponse, recordLoginFailure } from '@/lib/auth/loginThrottle';
+import { ApiError } from '@/lib/api/errors';
+import {
+  maskEmail,
+  sendOrReuseAdminVerificationCode,
+  verifyAndConsumeEmailCode,
+} from '@/lib/auth/emailVerification';
 
 export async function POST(request: Request) {
   try {
@@ -15,28 +21,42 @@ export async function POST(request: Request) {
     subscriptionService.checkAndSuspendExpiredOrgs().catch(console.error);
 
     const body = await request.json();
-    const matricule = typeof body.matricule === 'string' ? body.matricule.trim() : body.matricule;
+    const rawIdentifier =
+      typeof body.identifier === 'string'
+        ? body.identifier.trim()
+        : typeof body.matricule === 'string'
+          ? body.matricule.trim()
+          : typeof body.email === 'string'
+            ? body.email.trim()
+            : '';
     const password = body.password;
     const ip = clientIp(request);
 
-    if (!matricule || !password) {
+    if (!rawIdentifier || !password) {
       return NextResponse.json(
-        { error: 'Matricule et mot de passe requis.' },
+        { error: 'Adresse e-mail ou matricule et mot de passe requis.' },
         { status: 400 }
       );
     }
 
-    // Login has no organization context yet, so the server-only admin client performs this global lookup.
-    const [user] = await db.select().from(users).where(eq(users.matricule, matricule)).limit(1);
+    const isEmail = rawIdentifier.includes('@');
+    const normalizedIdentifier = isEmail ? rawIdentifier.toLowerCase() : rawIdentifier.toUpperCase();
 
-    // Trop d'échecs récents sur ce matricule ou depuis cette connexion : refus avant tout contrôle.
-    const throttled = await loginThrottleResponse(matricule, ip, user?.lastLoginAt);
+    // Login has no organization context yet, so the server-only admin client performs this global lookup.
+    const [user] = await db
+      .select()
+      .from(users)
+      .where(isEmail ? sql`lower(${users.email}) = ${normalizedIdentifier}` : eq(users.matricule, normalizedIdentifier))
+      .limit(1);
+
+    // Trop d'échecs récents sur cet identifiant ou depuis cette connexion : refus avant tout contrôle.
+    const throttled = await loginThrottleResponse(normalizedIdentifier, ip, user?.lastLoginAt);
     if (throttled) return throttled;
 
     if (!user) {
-      await recordLoginFailure(matricule, ip);
+      await recordLoginFailure(normalizedIdentifier, ip);
       return NextResponse.json(
-        { error: 'Matricule ou mot de passe incorrect.' },
+        { error: 'Identifiant ou mot de passe incorrect.' },
         { status: 401 }
       );
     }
@@ -45,14 +65,20 @@ export async function POST(request: Request) {
     const isPasswordValid = await bcrypt.compare(password, user.passwordHash);
 
     if (!isPasswordValid) {
-      await recordLoginFailure(matricule, ip, user.id);
+      await recordLoginFailure(normalizedIdentifier, ip, user.id);
       return NextResponse.json(
-        { error: 'Matricule ou mot de passe incorrect.' },
+        { error: 'Identifiant ou mot de passe incorrect.' },
         { status: 401 }
       );
     }
 
-    // Check if the user is active
+    // Check if the user is active and not archived
+    if (user.archivedAt) {
+      return NextResponse.json(
+        { error: 'Ce compte a été archivé.' },
+        { status: 403 }
+      );
+    }
     if (user.status !== 'actif') {
       return NextResponse.json(
         { error: 'Ce compte est désactivé.' },
@@ -82,7 +108,44 @@ export async function POST(request: Request) {
       onboardingRequired = await isOnboardingRequired(db as unknown as TenantClient, user.organizationId, user.roles);
     }
 
-    await db.update(users).set({ lastLoginAt: new Date() }).where(eq(users.id, user.id));
+    // Contrainte ADMIN : l'adresse e-mail d'un nouvel administrateur doit être vérifiée lors de sa première connexion.
+    let justVerifiedEmail = false;
+    if (user.roles.includes('ADMIN') && !user.emailVerifiedAt) {
+      const code = typeof body.verificationCode === 'string' ? body.verificationCode.replace(/\s+/g, '') : '';
+      const forceResend = Boolean(body.resendVerification);
+
+      if (code && !forceResend) {
+        if (!/^\d{6}$/.test(code)) {
+          return NextResponse.json(
+            { error: 'Veuillez saisir le code à 6 chiffres reçu par e-mail.', code: 'VERIFICATION_CODE_INVALID' },
+            { status: 400 }
+          );
+        }
+        await verifyAndConsumeEmailCode(user.email, code);
+        justVerifiedEmail = true;
+      } else {
+        const result = await sendOrReuseAdminVerificationCode({
+          email: user.email,
+          firstName: user.firstName,
+          forceResend,
+        });
+        return NextResponse.json({
+          success: false,
+          verificationRequired: true,
+          maskedEmail: maskEmail(user.email),
+          ...result,
+        });
+      }
+    }
+
+    const now = new Date();
+    await db
+      .update(users)
+      .set({
+        lastLoginAt: now,
+        ...(justVerifiedEmail ? { emailVerifiedAt: now } : {}),
+      })
+      .where(eq(users.id, user.id));
 
     // Mot de passe provisoire (création ou réinitialisation par un tiers) : le middleware
     // cantonne la session à la page de changement de mot de passe tant que ce drapeau est présent.
@@ -113,6 +176,9 @@ export async function POST(request: Request) {
 
     return response;
   } catch (error) {
+    if (error instanceof ApiError) {
+      return NextResponse.json({ error: error.message, code: error.code }, { status: error.status });
+    }
     console.error('Login error:', error);
     return NextResponse.json(
       { error: 'Internal server error' },

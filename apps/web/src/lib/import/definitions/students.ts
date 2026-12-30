@@ -5,6 +5,7 @@ import type { ImportRowIssue } from '@/lib/api/types';
 import type { PaymentMethod, StudentStatus } from '@/lib/types/enums';
 import {
   applyPaymentToInstallments,
+  applyStudentStatusToSchedule,
   buildInstallmentPlan,
   computeScheduleTotals,
   type IntervalType,
@@ -49,16 +50,13 @@ export interface StudentImportRow {
 
 const GENDER_CHOICES = { Male: ['M', 'Masculin', 'Homme', 'H', 'Garçon'], Female: ['F', 'Féminin', 'Femme', 'Fille'] } as const;
 
-// Libellés alignés sur ceux de l'application (lib/validation/students.ts pour les codes).
+// Libellés alignés sur les 4 statuts exposés dans l'application (les anciens libellés sont rattachés à "En cours").
 const STATUS_CHOICES = {
-  nouvel_inscrit: ['Nouvel inscrit'],
-  en_cours: ['En cours'],
-  reinscrit: ['Réinscrit'],
-  niveau_terminee: ['Niveau terminé'],
-  formation_terminee: ['Formation terminée', 'Diplômé'],
+  en_cours: ['En cours', 'Nouvel inscrit', 'Réinscrit', 'Niveau terminé'],
+  formation_terminee: ['Terminé', 'Formation terminée', 'Diplômé'],
   suspendu: ['Suspendu'],
   abandonne: ['Abandonné', 'Abandon'],
-} as const satisfies Record<StudentStatus, readonly string[]>;
+} as const satisfies Partial<Record<StudentStatus, readonly string[]>>;
 
 const PAYMENT_METHOD_CHOICES = {
   'Espèces': ['Espèces', 'Especes', 'Cash'],
@@ -124,7 +122,7 @@ export const studentsImport: ImportDefinition<StudentImportRow> = {
   ],
   examples: [
     { lastName: 'Mbarga', firstName: 'Jean-Paul', gender: 'M', contact: '699 11 22 33', email: 'jp.mbarga@example.cm', className: 'Informatique - Promo Janvier', centerName: 'Centre Akwa', level: 'Niveau 1', enrollmentDate: '06/01/2026', matricule: '', status: 'En cours', registrationFee: 25000, paymentMethod: 'Mobile Money', installmentsCount: 10, installmentInterval: '1 mois', alreadyPaid: 85000 },
-    { lastName: 'Ngo Bassa', firstName: 'Aïcha', gender: 'F', contact: '677 45 67 89', email: '', className: 'Comptabilité - Soir', centerName: '', level: '', enrollmentDate: '02/02/2026', matricule: 'CPT-2026-014', status: 'Nouvel inscrit', registrationFee: 0, paymentMethod: 'Espèces', installmentsCount: 0, installmentInterval: '', alreadyPaid: 0 },
+    { lastName: 'Ngo Bassa', firstName: 'Aïcha', gender: 'F', contact: '677 45 67 89', email: '', className: 'Comptabilité - Soir', centerName: '', level: '', enrollmentDate: '02/02/2026', matricule: 'CPT-2026-014', status: 'En cours', registrationFee: 0, paymentMethod: 'Espèces', installmentsCount: 0, installmentInterval: '', alreadyPaid: 0 },
   ],
 
   async loadTemplateLists({ tx, orgId, scope }) {
@@ -218,7 +216,7 @@ export const studentsImport: ImportDefinition<StudentImportRow> = {
       const levelName = r.read('level', (v) => optionalText(v, 100));
       const enrollmentDate = r.read('enrollmentDate', requiredDate);
       const matricule = r.read('matricule', (v) => optionalText(v, 50));
-      const currentStatus = r.read('status', (v) => optionalChoice(v, STATUS_CHOICES)) ?? 'nouvel_inscrit';
+      const currentStatus = r.read('status', (v) => optionalChoice(v, STATUS_CHOICES)) ?? 'en_cours';
       const registrationFee = r.read('registrationFee', optionalAmount) ?? 0;
       const paymentMethod = r.read('paymentMethod', (v) => optionalChoice(v, PAYMENT_METHOD_CHOICES)) ?? 'Espèces';
       const installmentsCount = r.read('installmentsCount', (v) => optionalInt(v, { min: 0, max: 60 })) ?? 0;
@@ -388,7 +386,12 @@ export const studentsImport: ImportDefinition<StudentImportRow> = {
       for (const payment of studentPayments) {
         installments = applyPaymentToInstallments(installments, payment.amount, now);
       }
-      const totals = computeScheduleTotals(installments, data.totalCost);
+      const baseTotals = computeScheduleTotals(installments, data.totalCost);
+      const { installments: finalInstallments, totals } = applyStudentStatusToSchedule(
+        installments,
+        baseTotals,
+        data.currentStatus
+      );
       scheduleRows.push({
         studentId,
         organizationId: orgId,
@@ -399,7 +402,7 @@ export const studentsImport: ImportDefinition<StudentImportRow> = {
         registrationFee: data.registrationFee,
         installmentsCount: data.installmentsCount,
         installmentInterval: data.installmentInterval,
-        installments,
+        installments: finalInstallments,
       });
     }
 

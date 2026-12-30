@@ -9,7 +9,12 @@ import type { StudentFinanceLevel } from '@/lib/auth/permissionCatalog';
  *  - full   : tout.
  */
 
-type ScheduleSummary = { status: string; remainingAmount: number };
+type ScheduleSummary = {
+  status: string;
+  remainingAmount: number;
+  totalAmount?: number;
+  paidAmount?: number;
+};
 
 /** Résumé affiché dans la liste des étudiants. */
 export function redactScheduleSummary(schedule: ScheduleSummary | null | undefined, level: StudentFinanceLevel) {

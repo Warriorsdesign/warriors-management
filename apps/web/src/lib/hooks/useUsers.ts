@@ -1,6 +1,6 @@
 import useSWR from 'swr';
 import { apiFetch, revalidateResource } from '@/lib/api/client';
-import type { UserDTO, CreateUserInput, UpdateUserInput, CreateUserResult } from '@/lib/api/types';
+import type { UserDTO, CreateUserInput, UpdateUserInput, CreateUserResult, MutationApprovalResult } from '@/lib/api/types';
 
 const KEY = '/api/users';
 
@@ -21,9 +21,15 @@ export async function updateUser(id: string, input: UpdateUserInput) {
   return user;
 }
 
-export async function deleteUser(id: string) {
-  const result = await apiFetch<{ success: true }>(`${KEY}/${id}`, { method: 'DELETE' });
+export async function deleteUser(id: string, reason?: string) {
+  const result = await apiFetch<MutationApprovalResult>(`${KEY}/${id}`, {
+    method: 'DELETE',
+    body: JSON.stringify({ reason }),
+  });
   await revalidateResource(KEY);
+  await revalidateResource('/api/notifications');
+  await revalidateResource('/api/approvals');
+  await revalidateResource('/api/archives');
   return result;
 }
 

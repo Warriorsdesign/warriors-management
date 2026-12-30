@@ -1,6 +1,6 @@
 import useSWR from 'swr';
 import { apiFetch, revalidateResource, toQueryString } from '@/lib/api/client';
-import type { PaymentDTO, CreatePaymentInput, UpdatePaymentInput, PaymentMutationResult, Paginated } from '@/lib/api/types';
+import type { PaymentDTO, CreatePaymentInput, UpdatePaymentInput, PaymentMutationResult, MutationApprovalResult, Paginated } from '@/lib/api/types';
 
 const KEY = '/api/payments';
 
@@ -32,15 +32,21 @@ export async function createPayment(input: CreatePaymentInput) {
 }
 
 export async function updatePayment(id: string, input: UpdatePaymentInput) {
-  const result = await apiFetch<PaymentMutationResult>(`${KEY}/${id}`, { method: 'PATCH', body: JSON.stringify(input) });
+  const result = await apiFetch<PaymentMutationResult & MutationApprovalResult>(`${KEY}/${id}`, { method: 'PATCH', body: JSON.stringify(input) });
   await revalidatePaymentRelated();
+  await revalidateResource('/api/notifications');
+  await revalidateResource('/api/approvals');
   return result;
 }
 
-export async function deletePayment(id: string) {
-  const result = await apiFetch<{ success: true; schedule: PaymentMutationResult['schedule'] }>(`${KEY}/${id}`, {
+export async function deletePayment(id: string, reason?: string) {
+  const result = await apiFetch<MutationApprovalResult & { schedule?: PaymentMutationResult['schedule'] }>(`${KEY}/${id}`, {
     method: 'DELETE',
+    body: JSON.stringify({ reason }),
   });
   await revalidatePaymentRelated();
+  await revalidateResource('/api/notifications');
+  await revalidateResource('/api/approvals');
+  await revalidateResource('/api/archives');
   return result;
 }

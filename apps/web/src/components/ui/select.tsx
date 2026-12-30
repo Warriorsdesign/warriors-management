@@ -11,11 +11,12 @@ interface SelectProps {
   placeholder?: string;
   disabled?: boolean;
   isSearchable?: boolean;
+  menuPlacement?: 'bottom' | 'top';
   validationState?: FieldValidationState;
   onBlur?: () => void;
 }
 
-export function Select({ options, value, onChange, className, placeholder = "Sélectionner...", disabled = false, isSearchable = false, validationState, onBlur }: SelectProps) {
+export function Select({ options, value, onChange, className, placeholder = "Sélectionner...", disabled = false, isSearchable = false, menuPlacement = 'bottom', validationState, onBlur }: SelectProps) {
   const [isOpen, setIsOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const containerRef = useRef<HTMLDivElement>(null);
@@ -86,7 +87,12 @@ export function Select({ options, value, onChange, className, placeholder = "Sé
       </button>
 
       {isOpen && (
-        <div className="absolute z-50 w-full p-1 mt-1 bg-card border border-border rounded-md shadow-xl max-h-[400px] flex flex-col">
+        <div
+          className={cn(
+            "absolute z-50 w-full p-1 bg-card border border-border rounded-md shadow-xl max-h-[400px] flex flex-col",
+            menuPlacement === 'top' ? "bottom-full mb-1" : "mt-1"
+          )}
+        >
           {isSearchable && (
             <div className="p-2 border-b border-border sticky top-0 bg-card z-10">
               <input

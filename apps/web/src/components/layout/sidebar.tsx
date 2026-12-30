@@ -1,4 +1,5 @@
 "use client"
+import { useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -16,11 +17,15 @@ import {
   BarChart3,
   Briefcase,
   LogOut,
+  Loader2,
+  ShieldCheck,
+  Archive,
   type LucideIcon,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useUIStore } from "@/lib/store/useUIStore";
 import { useSession } from "@/lib/hooks/useSession";
+import { useNotifications } from "@/lib/hooks/useApprovals";
 import type { PermissionResource } from "@/lib/auth/permissionCatalog";
 import { logout } from "@/lib/auth/logout";
 
@@ -29,6 +34,7 @@ interface NavItem {
   href: string;
   icon: LucideIcon;
   resource: PermissionResource | null;
+  adminOnly?: boolean;
 }
 
 const gestionItems: NavItem[] = [
@@ -45,6 +51,8 @@ const financesItems: NavItem[] = [
 ];
 
 const adminItems: NavItem[] = [
+  { name: "Validations", href: "/validations", icon: ShieldCheck, resource: null },
+  { name: "Archives", href: "/archives", icon: Archive, resource: null, adminOnly: true },
   { name: "Centres", href: "/centers", icon: Building, resource: "centers" },
   { name: "Utilisateurs", href: "/users", icon: UsersIcon, resource: "users" },
   { name: "Paramètres", href: "/settings", icon: Settings, resource: null },
@@ -68,21 +76,25 @@ function fadeText(collapsed: boolean) {
 
 export function Sidebar() {
   const pathname = usePathname();
+  const [isLoggingOut, setIsLoggingOut] = useState(false);
   const { isMobileMenuOpen, closeMobileMenu, isSidebarCollapsed: collapsed, toggleSidebar } = useUIStore();
-  const { organization, permissions } = useSession();
+  const { organization, permissions, roles } = useSession();
+  const isAdmin = roles.includes("ADMIN");
+  const { pendingApprovalsCount } = useNotifications(true);
 
   // Menu construit à partir des permissions effectives du rôle (voir /api/auth/me).
-  const canRead = (resource: PermissionResource | null) => {
+  const canRead = (resource: PermissionResource | null, adminOnly?: boolean) => {
+    if (adminOnly && !isAdmin) return false;
     if (!resource) return true;
     return permissions?.[resource]?.read ?? false;
   };
 
   const sections = [
     { key: "pilotage", title: "Pilotage", items: [{ name: "Tableau de bord", href: "/", icon: LayoutDashboard, resource: null }] },
-    { key: "gestion", title: "Gestion", items: gestionItems.filter((item) => canRead(item.resource)) },
+    { key: "gestion", title: "Gestion", items: gestionItems.filter((item) => canRead(item.resource, item.adminOnly)) },
     // Finances : section masquée si le rôle n'a accès à aucun de ses modules
-    { key: "finances", title: "Finances", items: financesItems.filter((item) => canRead(item.resource)) },
-    { key: "administration", title: "Administration", items: adminItems.filter((item) => canRead(item.resource)) },
+    { key: "finances", title: "Finances", items: financesItems.filter((item) => canRead(item.resource, item.adminOnly)) },
+    { key: "administration", title: "Administration", items: adminItems.filter((item) => canRead(item.resource, item.adminOnly)) },
   ].filter((section) => section.items.length > 0);
 
   const isActive = (href: string) => (href === "/" ? pathname === "/" : pathname.startsWith(href));
@@ -181,7 +193,12 @@ export function Sidebar() {
                         )}
                       >
                         <item.icon className="w-5 h-5 flex-shrink-0" />
-                        <span className={fadeText(collapsed)}>{item.name}</span>
+                        <span className={cn("flex-1", fadeText(collapsed))}>{item.name}</span>
+                        {item.href === "/validations" && isAdmin && pendingApprovalsCount > 0 && !collapsed && (
+                          <span className="min-w-[18px] h-[18px] px-1 rounded-full bg-rose-600 text-white text-[10px] font-bold flex items-center justify-center tabular-nums">
+                            {pendingApprovalsCount > 99 ? "99+" : pendingApprovalsCount}
+                          </span>
+                        )}
                       </Link>
                     );
                   })}
@@ -193,13 +210,20 @@ export function Sidebar() {
           {/* Déconnexion */}
           <div className="p-4 border-t border-border mt-auto">
             <button
-              onClick={logout}
+              type="button"
+              disabled={isLoggingOut}
+              onClick={() => {
+                if (isLoggingOut) return;
+                setIsLoggingOut(true);
+                void logout();
+              }}
               aria-label="Déconnexion"
+              aria-busy={isLoggingOut || undefined}
               title={collapsed ? "Déconnexion" : undefined}
-              className="w-full flex items-center gap-3 h-10 px-3 rounded-lg text-sm font-medium text-red-600 hover:bg-red-600 hover:text-white dark:text-red-400 dark:hover:bg-red-600 dark:hover:text-white transition-colors duration-200"
+              className="w-full flex items-center gap-3 h-10 px-3 rounded-lg text-sm font-medium text-red-600 hover:bg-red-600 hover:text-white dark:text-red-400 dark:hover:bg-red-600 dark:hover:text-white transition-colors duration-200 disabled:opacity-60 disabled:pointer-events-none"
             >
-              <LogOut className="w-5 h-5 flex-shrink-0" />
-              <span className={fadeText(collapsed)}>Déconnexion</span>
+              {isLoggingOut ? <Loader2 className="w-5 h-5 animate-spin flex-shrink-0" /> : <LogOut className="w-5 h-5 flex-shrink-0" />}
+              <span className={fadeText(collapsed)}>{isLoggingOut ? "Déconnexion..." : "Déconnexion"}</span>
             </button>
           </div>
         </div>

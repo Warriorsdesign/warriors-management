@@ -1,4 +1,4 @@
-import { and, eq, ne, notInArray, sql } from 'drizzle-orm';
+import { and, eq, isNull, ne, notInArray, sql } from 'drizzle-orm';
 import type { TenantClient } from '@/lib/db-types';
 import { students } from '@/lib/db/schema';
 import { ApiError } from '@/lib/api/errors';
@@ -26,6 +26,7 @@ export function isActiveStatus(status: string): boolean {
 export async function getActiveStudentsForClass(tx: TenantClient, classId: string, excludeStudentId?: string): Promise<number> {
   const [result] = await tx.select({ count: sql<number>`count(*)::int` }).from(students).where(and(
     eq(students.classId, classId),
+    isNull(students.archivedAt),
     notInArray(students.currentStatus, INACTIVE_STATUSES),
     ...(excludeStudentId ? [ne(students.id, excludeStudentId)] : []),
   ));

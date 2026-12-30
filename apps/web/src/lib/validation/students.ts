@@ -19,7 +19,7 @@ export const createStudentSchema = z.object({
   email: z.string().trim().email().optional().or(z.literal('')),
   classId: z.string().min(1, 'La classe est requise.'),
   currentLevel: z.string().optional(),
-  currentStatus: studentStatusSchema.default('nouvel_inscrit'),
+  currentStatus: studentStatusSchema.default('en_cours'),
   enrollmentDate: z.string().min(1, "La date d'inscription est requise."),
   registrationFee: z.number().nonnegative().default(0),
   paymentMethod: paymentMethodSchema.default('Espèces'),
@@ -43,6 +43,7 @@ export const changeClassSchema = z.object({
 export const changeStatusSchema = z.object({
   status: studentStatusSchema,
   motif: z.string().trim().optional(),
+  reason: z.string().trim().optional(),
 });
 
 export const changeLevelSchema = z.object({

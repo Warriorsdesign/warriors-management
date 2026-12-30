@@ -198,6 +198,7 @@ export async function createTrialOrganization(input: SignupWithCodeInput, ip: st
       mustChangePassword: false, // mot de passe choisi par l'utilisateur lui-même
       roles: ['ADMIN'],
       status: 'actif',
+      emailVerifiedAt: new Date(),
       lastLoginAt: new Date(),
     }).returning();
     if (!user) throw new Error('User creation failed');
