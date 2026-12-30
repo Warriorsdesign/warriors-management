@@ -10,6 +10,6 @@ export async function logout(): Promise<void> {
     await apiFetch("/api/auth/logout", { method: "POST" });
   } finally {
     await globalMutate(() => true, undefined, { revalidate: false });
-    window.location.href = "/login?loggedOut=1";
+    window.location.href = "/login";
   }
 }

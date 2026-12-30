@@ -27,7 +27,7 @@ const FIELD =
   "w-full min-h-[44px] bg-[#FAFAFA] border border-[#E5E5E7] rounded-xl pl-10 pr-3.5 py-2.5 text-base sm:text-sm text-[#111113] placeholder:text-[#8E8E93] focus:bg-white focus:outline-none focus:ring-2 focus:ring-black/10 focus:border-[#171717] transition-all";
 
 const PRIMARY_BTN =
-  "w-full min-h-[46px] inline-flex items-center justify-center gap-2 rounded-xl bg-[#171717] hover:bg-[#2A2A2E] active:scale-[0.99] text-white text-sm font-semibold shadow-sm transition-all disabled:opacity-65 disabled:pointer-events-none focus:outline-none focus-visible:ring-2 focus-visible:ring-[#171717] focus-visible:ring-offset-2";
+  "btn-light-sweep w-full min-h-[46px] inline-flex items-center justify-center gap-2 rounded-xl bg-[#171717] hover:bg-[#2A2A2E] active:scale-[0.99] text-white text-sm font-semibold shadow-sm transition-all disabled:opacity-65 disabled:pointer-events-none focus:outline-none focus-visible:ring-2 focus-visible:ring-[#171717] focus-visible:ring-offset-2";
 
 export function LoginFormContent({ onSwitchToSignup, hideDesktopSwitchLink = false }: LoginFormContentProps) {
   const uid = useId();

@@ -1,7 +1,6 @@
 "use client";
 
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import { useSearchParams } from "next/navigation";
 import { ArrowLeft, ArrowRight, ShieldCheck } from "lucide-react";
 import { SignupForm } from "@/components/landing/SignupForm";
 import { LoginFormContent } from "@/components/auth/LoginFormContent";
@@ -31,7 +30,6 @@ const OVERLAY_BACKGROUND: React.CSSProperties = {
 };
 
 export function AuthExperience({ initialMode }: AuthExperienceProps) {
-  const searchParams = useSearchParams();
   const [mode, setMode] = useState<AuthMode>(initialMode);
   const [hasSwitched, setHasSwitched] = useState(false);
 
@@ -41,7 +39,6 @@ export function AuthExperience({ initialMode }: AuthExperienceProps) {
   const overlayRightRef = useRef<HTMLDivElement>(null);
 
   const isSignup = mode === "signup";
-  const isCompactLoggedOut = mode === "login" && !hasSwitched && searchParams.get("loggedOut") === "1";
 
   const switchMode = useCallback(
     (next: AuthMode) => {
@@ -85,40 +82,6 @@ export function AuthExperience({ initialMode }: AuthExperienceProps) {
     ? `transition-transform duration-[600ms] ${SLIDE_EASING} motion-reduce:transition-none`
     : "";
 
-  if (isCompactLoggedOut) {
-    return (
-      <div className="min-h-[100dvh] bg-white sm:bg-[#F4F4F4] sm:px-4 sm:py-8 flex flex-col justify-between sm:justify-center">
-        <div className="w-full sm:max-w-[440px] mx-auto bg-white sm:rounded-[28px] sm:shadow-[0_24px_64px_-24px_rgba(15,15,19,0.14)] sm:border sm:border-black/[0.06] px-5 py-7 sm:p-9 flex flex-col">
-          <div className="flex items-center justify-between gap-3 mb-7">
-            <a href="/" className="inline-flex items-center gap-2.5 text-[#111113] hover:opacity-85 transition-opacity">
-              <span className="w-9 h-9 rounded-xl bg-[#0F0F13] text-white flex items-center justify-center shadow-sm">
-                <ShieldCheck className="w-4 h-4" />
-              </span>
-              <span className="text-sm font-bold tracking-tight">Warriors Management</span>
-            </a>
-            <a
-              href="/"
-              className="inline-flex items-center gap-1 text-xs font-medium text-[#6B6B73] hover:text-[#111113] transition-colors whitespace-nowrap"
-            >
-              <ArrowLeft className="w-3.5 h-3.5" />
-              Retour au site
-            </a>
-          </div>
-
-          <h1 className="text-2xl font-bold tracking-tight text-[#111113] mb-6">
-            Se connecter
-          </h1>
-
-          <LoginFormContent onSwitchToSignup={() => switchMode("signup")} />
-        </div>
-
-        <p className="mt-6 pb-5 sm:pb-0 text-xs text-[#6B6B73] text-center">
-          &copy; {new Date().getFullYear()} Warriors Management. Tous droits réservés.
-        </p>
-      </div>
-    );
-  }
-
   return (
     <div className="min-h-[100dvh] bg-white sm:bg-[#F4F4F4] md:px-6 md:py-8 flex flex-col justify-between md:justify-center relative overflow-x-clip">
       {/* ================= DESKTOP (>= 768px) : Split-Screen 50/50 + Panneau coulissant ================= */}
@@ -143,7 +106,7 @@ export function AuthExperience({ initialMode }: AuthExperienceProps) {
           </a>
 
           <h1 className="text-[28px] font-bold tracking-tight text-[#111113] mb-7">
-            Se connecter
+            Bon retour
           </h1>
 
           <LoginFormContent
@@ -172,7 +135,7 @@ export function AuthExperience({ initialMode }: AuthExperienceProps) {
           </a>
 
           <h1 className="text-[26px] font-bold tracking-tight text-[#111113] mb-5">
-            Créer votre compte
+            Inscrivez votre centre
           </h1>
 
           <SignupForm
@@ -337,7 +300,7 @@ export function AuthExperience({ initialMode }: AuthExperienceProps) {
           className={`flex-1 px-5 py-6 ${hasSwitched ? "auth-mobile-fade" : ""}`}
         >
           <h1 className="text-2xl font-bold tracking-tight text-[#111113] mb-6">
-            {isSignup ? "Créer votre compte" : "Se connecter"}
+            {isSignup ? "Inscrivez votre centre" : "Bon retour"}
           </h1>
 
           {isSignup ? (
